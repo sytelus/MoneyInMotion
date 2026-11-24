@@ -46,26 +46,28 @@ These goals decide what gets built and how. The behavior docs under
 **Meaning**
 
 - **Line items give the timing; payments check them.** You can analyze any
-  period, from a few days to years. Spending is counted from the most
-  detailed records on their own dates: card statement lines, and Amazon or
-  Etsy order lines under a card line (receipts may add another level later). A
-  payment from a bank account to a card checks that the card's lines are
-  complete. Statements are reconciled with a running balance, as the card
-  issuer does, so refunds that reduce an autopay and lines in a neighbouring
-  period aren't errors. Any level may be missing: where card lines are, the
-  payment is spread evenly over its billing period as estimated spending, and
-  a lasting difference is flagged for review. A refund counts with the
-  purchase it reverses, even months later. Transfers between accounts are not
-  income or spending, and duplicate statement rows, including the same row in
-  two overlapping files with different text, count once.
+  period, from a few days to years.
+  - Spending is counted from the most detailed records on their own dates:
+    card statement lines, and Amazon or Etsy order lines under a card line
+    (receipts may add another level later).
+  - A payment from a bank account to a card checks that the card's lines are
+    complete. Statements are reconciled with a running balance, as the card
+    issuer does, so refunds that reduce an autopay and lines in a
+    neighbouring period aren't errors.
+  - Any level may be missing. Where a card's lines are missing, its payment
+    is spread evenly over the billing period as estimated spending. A lasting
+    difference is flagged for review.
+  - Transfers between accounts are not income or spending. Duplicate
+    statement rows, including the same row in two overlapping files with
+    different text, count once.
 - **One place to review.** After an import, the Review page lists everything
   MiM couldn't settle: statements that don't add up, rows found in two files,
   unclear credits, unmatched orders, files it didn't import, and rule problems.
 - **Income, spending, savings.** The Overview reports earned **Income**,
   **Spending** with refunds and discounts subtracted from the purchases they
-  offset (refunds are linked to their original charge and counted on its
-  date), and the difference as
-  **Savings / deficit**. When it isn't clear whether a credit is income, MiM
+  offset, and the difference as **Savings / deficit**. A refund is linked to
+  the charge it reverses and counted on that charge's date, even months
+  later. When it isn't clear whether a credit is income, MiM
   asks you to decide rather than guessing. Money you move to or from
   investments you don't import (an **Investment transfer**) is shown on its
   own, as neither income nor spending. See
@@ -98,7 +100,7 @@ run.bat
 
 On Linux or macOS, use `./run.sh` instead. The first run installs
 dependencies and builds; later runs rebuild only when the source changed.
-Open the URL the server prints (`http://localhost:3001` by default).
+Open the URL the server prints (`http://127.0.0.1:3001` by default).
 
 For development with hot reload, use `run.bat dev` (or `./run.sh dev`) and
 open `http://localhost:5173`.
@@ -106,16 +108,26 @@ open `http://localhost:5173`.
 ## Configuration and data
 
 `~/.moneyinmotion/config.json` (on Windows, `%USERPROFILE%\.moneyinmotion\config.json`)
-is the only application setting source. It is created on first start and is
-editable in **Settings**. Changes take effect after a restart.
+is the only application setting source. It is created on first start, and
+changes take effect after a restart.
 
 ```json
 {
   "dataRoot": "E:/data/mim_root",
   "username": "you",
-  "port": 3001
+  "port": 3001,
+  "host": "127.0.0.1"
 }
 ```
+
+| Key        | Default                             | Meaning                                              |
+| ---------- | ----------------------------------- | ---------------------------------------------------- |
+| `dataRoot` | `~/mim_root`                        | Folder that holds one folder per username            |
+| `username` | Your OS user name, made folder-safe | The data folder this server uses                     |
+| `port`     | `3001`                              | Port to listen on                                    |
+| `host`     | `127.0.0.1` (this computer only)    | Address to listen on; see [SECURITY.md](SECURITY.md) |
+
+**Settings** edits the first three. `host` is changed only in the file.
 
 JSON treats a backslash as an escape character. Write Windows paths with
 forward slashes or doubled backslashes (`"E:\\data\\mim_root"`). The app
@@ -138,12 +150,17 @@ ZIP backups from Settings.
 ## Using it
 
 1. **Accounts:** create one account per statement source. The account folder
-   name is what MiM expects in uploads.
+   name is what MiM expects in uploads. A statement folder that lost its
+   `AccountConfig.json` is listed so you can configure it again.
 2. **Imports:** pick a folder that holds one subfolder per account. MiM checks
    folder names before sending anything, stores only new content (deduplicated
-   by SHA-256), rebuilds, and reports exactly what happened to each file.
-3. **Overview:** a summary of the latest month, with every figure linking to
-   its transactions.
+   by SHA-256), rebuilds, and reports exactly what happened to each file. Its
+   other tabs show the statement folders on disk, the transactions imported
+   from each file, and past uploads. **Rebuild transactions** rereads
+   everything after you add or delete files directly.
+3. **Overview:** income, spending and savings for a period (the latest month
+   with data by default, or any month, the latest year, all dates, or custom
+   dates), with every figure linking to its transactions.
 4. **Transactions:** search, filter, and inspect records. Correct one, several,
    or all filtered records, or turn a correction into a reusable rule.
 5. **Review:** what needs a look after an import, each item linking to the
@@ -153,16 +170,20 @@ ZIP backups from Settings.
    another, point at missing records, or disagree about a category.
 7. **Settings:** configuration, rebuild, full backup, and restore.
 
+With no data yet, the Transactions page leads to a **Welcome** page
+(`/welcome`) with the first steps. Every view keeps its state in the URL, so
+Back, reload, and bookmarks return to the same view.
+
 ## Commands
 
-| Command                                 | Purpose                                                  |
-| --------------------------------------- | -------------------------------------------------------- |
-| `run.bat` / `./run.sh`                  | Install if needed, rebuild if stale, start production    |
-| `run.bat dev` / `./run.sh dev`          | API plus Vite website with hot reload                    |
-| `npm test`                              | Unit and integration tests (Vitest)                      |
-| `npm run test:e2e`                      | Build, then the Playwright journey on synthetic data     |
-| `npm run typecheck` / `lint` / `format` | Static checks                                            |
-| `./install.sh`                          | Linux VM install: build, then prune development packages |
+| Command                                       | Purpose                                                  |
+| --------------------------------------------- | -------------------------------------------------------- |
+| `run.bat` / `./run.sh`                        | Install if needed, rebuild if stale, start production    |
+| `run.bat dev` / `./run.sh dev`                | API plus Vite website with hot reload                    |
+| `npm test`                                    | Unit and integration tests (Vitest)                      |
+| `npm run test:e2e`                            | Build, then the Playwright journey on synthetic data     |
+| `npm run typecheck` / `lint` / `format:check` | Static checks (`npm run format` fixes formatting)        |
+| `./install.sh`                                | Linux VM install: build, then prune development packages |
 
 [docs/development.md](docs/development.md) lists every command and what the
 launcher does.
@@ -173,7 +194,7 @@ launcher does.
 packages/core/    Domain model, matching, aggregation, rules, serialization
 packages/server/  Express API, parsers, filesystem storage, uploads, rebuilds, backups
 packages/web/     React website
-scripts/          run.mjs launcher, backup ZIP helper, smoke test
+scripts/          run.mjs launcher, backup ZIP helper, smoke test, clean
 e2e/              Playwright browser journey
 deploy/           Optional systemd unit for a Linux VM
 docs/             How the system works (see below)

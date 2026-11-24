@@ -140,6 +140,8 @@ async function verifyServer(port) {
     '/',
     '/transactions?basis=records',
     '/imports?tab=sources',
+    '/review',
+    '/welcome',
     '/accounts',
     '/rules',
     '/settings',

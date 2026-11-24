@@ -6,13 +6,16 @@ does not accidentally change financial meaning.
 
 ## Identity and source metadata
 
-- Account IDs are stable and participate in transaction identity. Renaming an
-  account after import is therefore prohibited.
-- Import IDs are deterministic hashes of portable statement addresses. Files
-  are discovered in sorted order and addresses use `/` separators so server OS
-  differences do not reorder the model.
-- Transaction identity is derived from imported content and source metadata;
-  it is not a database sequence or UI row index.
+- Account IDs are stable and participate in transaction identity. Changing
+  an account's ID after import is therefore prohibited; its title can change.
+- Import IDs are deterministic hashes of portable statement addresses: the
+  path below `Statements/`, including the account folder, with `/`
+  separators. Files are discovered in sorted order, so server OS differences
+  do not reorder the model. Moving or renaming a file changes its import ID
+  but not its transactions' IDs.
+- Transaction identity is derived from imported content and source metadata
+  (account, type, amount, name, dates, institution reference, and line
+  number); it is not a database sequence or UI row index.
 - Persisted IDs and rule scope hashes are lowercase hexadecimal MD5.
   Transaction content hashes use symbolic
   reason names, and transaction IDs hash the canonical content fields plus line
@@ -37,8 +40,9 @@ interpreted as independent cash flow in a top-level financial total.
 
 ## Entity normalization
 
-Merchant/payee normalization removes noisy leading punctuation and long
-trailing reference digits, collapses whitespace, and standardizes casing while
+Merchant/payee normalization removes noisy leading punctuation, words with
+no letters (store numbers, dates), and trailing digit runs of four or more,
+collapses whitespace, and standardizes casing while
 preserving meaningful mixed case. All-uppercase domain-like names are lowered;
 other all-uppercase names become title case. If cleanup would produce an empty
 name, the trimmed import value is retained.
@@ -53,8 +57,9 @@ silently normalize a scope that claims exact matching.
   traversal beneath that account directory. Nested config files are ignored.
 - File filters are case-insensitive to preserve Windows-created data behavior
   on Linux servers.
-- Institution name, account type, and content type choose the parser. Unknown
-  institutions use the generic delimited parser where possible.
+- Institution name and account type choose the parser. Unknown institutions
+  use the generic parser, which reads CSV only (see
+  [Supported sources](data-and-imports.md#supported-sources)).
 - Ambiguous extra CSV fields are an error rather than grounds to truncate data.
   The parser has a narrow recovery for legacy rows whose unquoted final amount
   contains a thousands separator. It recognizes the narrow numeric shape before
@@ -71,7 +76,9 @@ institution name compared as parser selection does (ignoring case and
 punctuation), and using that account's own name tags.
 
 - A line item attaches to the order record in the same account with the same
-  order identifier. More than one such order record is an error.
+  order identifier (for Amazon, order ID plus carrier and tracking, so each
+  shipment is its own order; for Etsy, the receipt ID). More than one such
+  order record is an error.
 - An order attaches to a charge in a non-order account whose name contains one
   of the order account's name tags. A charge parents at most one order, and a
   charge that already has children is not reused.
@@ -85,9 +92,11 @@ assigns the best pair first, so the order in which orders are seen never
 decides the match.
 
 Incomplete matched parents may receive synthetic discount, shipping, tax, or
-rounding-adjustment children. The residual is tolerable only when it is below
-two percent of the parent's absolute amount (rounded to cents) or below 0.50 in
-absolute currency units. Synthetic imports have stable source IDs.
+rounding-adjustment children, built first from the order's promotion,
+shipping, and tax values. The remaining residual is tolerable only when it is
+strictly below two percent of the parent's corrected absolute amount (rounded
+to cents) or below 0.50 in absolute currency units. Synthetic imports have
+stable source IDs.
 
 Transfer matching runs next, over top-level records outside order-history
 accounts. A record pairs with the closest-dated unpaired record in another
@@ -98,7 +107,9 @@ account that has exactly the opposite imported amount, in two passes:
    tags, the counterpart's name must contain one at the start of a word, so
    the tag "chase" doesn't match "POS Purchase".
 2. Records whose name contains "transfer", within half a day, with a
-   counterpart at the same institution whose name also contains "transfer".
+   counterpart at the same institution (the names compared exactly, ignoring
+   case, so "Amex" and "American Express" differ) whose name also contains
+   "transfer".
 
 Both records then get the Transfer type unless they are already an account
 payment or transfer, so they land in their own net group rather than
@@ -119,6 +130,13 @@ inflating income and expense. Each record is in at most one pair.
   answer different questions and must be labeled accordingly.
 - Month navigation is derived from effective transaction dates. A date edit can
   therefore move a transaction to a different period after the query refreshes.
+
+## Derived in the browser
+
+Three things are derived from the loaded graph in `web/src/lib` and never
+stored: refund links (same merchant, within 730 days), duplicate rows across
+overlapping files, and card statement reconciliation with its daily
+estimates. See [Overview and financial reports](financial-reports.md).
 
 ## Corrections
 

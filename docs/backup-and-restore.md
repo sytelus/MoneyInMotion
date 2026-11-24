@@ -6,14 +6,14 @@ configuration. Restore replaces the complete user folder with those saved files;
 it does not import statements, merge old and new files, or rebuild transactions.
 
 This feature needs **Python 3.9+** on the machine running the server. The
-server tries `python` and then `py -3` on Windows, and `python3` and then
-`python` elsewhere. It deliberately skips the Microsoft Store `python3`
-placeholder. Only the standard-library ZIP module is used, so there are no
+server tries `python`, `py -3`, and then `python3` on Windows, and `python3`
+and then `python` elsewhere, and uses the first that reports version 3.9 or
+newer, so the Microsoft Store placeholder is skipped. Only the standard-library ZIP module is used, so there are no
 Python packages to install.
 
 ## What is included
 
-Every regular file and empty directory under `<dataRoot>/<username>` is included:
+Every regular file and directory under `<dataRoot>/<username>` is included:
 
 - original statements and top-level account configurations;
 - the existing merged snapshot, saved corrections/rules, and older local backups;
@@ -29,16 +29,20 @@ an archive. Only restore backups you trust.
 
 Other users, app source/build files, installed dependencies, browser preferences,
 unsaved forms, and backup ZIPs outside the user folder are not included. File bytes,
-relative paths, empty folders, and data-file modification times are preserved.
+relative paths, folders (including empty ones), and modification times are
+preserved.
 Ownership, permissions, ACLs, creation/access times, and filesystem links are not
 portable backup state: restored files are private to the server user (files 0600,
 directories 0700 on Linux/macOS; on Windows the user-profile ACLs apply). Symbolic links and special files reject a backup rather than silently
-omitting data or following paths outside its scope.
+omitting data or following paths outside its scope. So do two paths that
+differ only by case, and data that changes while the backup is written (try
+again).
 
 ## Create a backup
 
 1. Finish any pending imports or edits. If Settings shows a pending restart,
-   restart first so saved settings and active data refer to the same instance.
+   restart first: creating a backup requires the saved data folder and port
+   to match the running server (restore checks the data folder).
 2. Open **Settings → Backups and restore** and choose **Create full backup**.
 3. Keep the page open. The app temporarily blocks other data operations, waits for
    earlier edits/rebuilds, and writes the archive without changing financial files.
@@ -107,6 +111,7 @@ Recovery material is retained at:
     previous/              Full data directory from before the restore
     config-before.json     Application configuration from before the restore
     incoming/config.json   Restored configuration
+    interrupted-<id>/      Half-restored data, kept if startup rolled one back
 ```
 
 The result displays the actual path. These folders contain
@@ -117,8 +122,10 @@ manually only after confirming which copy is no longer needed.
 A caught replacement error attempts rollback. An on-disk
 `~/.moneyinmotion/restore-pending.json` marker allows startup to roll back a
 process interruption **before** normal startup creates directories or loads data.
-If rollback fails, data endpoints remain blocked; preserve all recovery files,
-stop the app, correct the underlying filesystem issue, and restart. Do not delete
+While the marker exists, backup, preview, and restore ask you to restart
+first. If rollback fails during a request, data endpoints remain blocked; if
+it fails at startup, the server exits. Either way, preserve all recovery
+files, stop the app, correct the underlying filesystem issue, and restart. Do not delete
 the marker to force startup. This is process-interruption recovery, not a
 filesystem snapshot or a guarantee against power loss, disk failure, or malicious
 external writers. Only one MiM process may own the directory. Stop scripts,
@@ -135,6 +142,9 @@ the saved state. Rebuild is a separate, intentional operation afterward.
 
 ## Limits and troubleshooting
 
+- Backups are refused when the home folder or `config.json` is inside the
+  user's data folder. The finished ZIP is published with a hard link, so the
+  home folder's filesystem must support hard links.
 - Maximum ZIP: 2 GiB; total expanded content including the manifest: 2 GiB;
   individual file: 512 MiB; 20,000 data files/directories; 40 folder levels;
   manifest: 8 MiB. Archive processing times out after 10 minutes.

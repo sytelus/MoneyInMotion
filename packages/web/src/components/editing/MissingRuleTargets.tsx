@@ -19,8 +19,9 @@ export function MissingRuleTargets({ count }: { count: number }) {
           the rule cannot apply. It does not mean a dollar amount is missing.
         </p>
         <p>
-          Check that all retained statements are included. Then use Rules → Needs attention to edit
-          the target or delete an obsolete rule. The app will not guess a replacement.
+          Check that all retained statements are included. Then use Rule Studio → Unavailable
+          references to remove the missing references or delete an obsolete rule. The app will not
+          guess a replacement.
         </p>
       </HelpHint>
     </div>

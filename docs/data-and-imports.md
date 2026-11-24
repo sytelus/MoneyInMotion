@@ -20,10 +20,12 @@ server process serves one username.
 └── Merged/
     ├── LatestMerged.json          rebuildable snapshot
     ├── LatestMergedEdits.json     corrections and rules: the precious file
-    └── <timestamped backups of the edits file>
+    └── LatestMergedEdits.<UTC yyyyMMddHHmmssffff>.json   earlier edits files
 ```
 
-All JSON writes use a shared atomic write (temporary file, then rename).
+All JSON writes use a shared atomic write (temporary file, then rename; the
+rename retries briefly on Windows lock errors). Saving rules keeps the
+previous edits file under a timestamped name, only when its content changed.
 
 ## Accounts
 
@@ -32,13 +34,20 @@ contains `AccountConfig.json`. Subfolders may hold statements, scanned
 recursively unless `scanSubFolders` is false. A nested `AccountConfig.json` is
 ignored and never defines another account. The config holds:
 
-- a stable **account ID** (letters, digits, `.`, `_`, `-`). It is part of
-  every transaction ID, so it is locked once files or transactions exist;
+- a stable **account ID** (letters, digits, `.`, `_`, `-`; no `..`, no
+  trailing dot, no device name such as `CON`). It is part of every
+  transaction ID, so it is locked once files or transactions exist. Adding
+  an account creates `Statements/<id>/`, and changing the ID while that is
+  still allowed renames the folder;
 - a display title, institution (which chooses the parser), and account type;
-- whether order lines require a parent charge. This is always true for order
-  history, which also needs at least one matching tag;
+- whether order lines require a parent charge. The Accounts page sets this
+  for order history (which also needs at least one matching tag); a
+  hand-written config defaults to false;
 - matching name tags for transfers and parent charges; and
-- case-insensitive file filters (`*`, `*.csv`, or an exact filename).
+- case-insensitive file filters, default `["*.csv"]`. A filter is `*`,
+  `*.<ending>`, or an exact filename; anything else, such as `2024*.csv`, is
+  treated as an exact name and matches nothing. `scanSubFolders` defaults to
+  true.
 
 Account IDs and folder names must each be unique ignoring case. Config
 symlinks and duplicates fail discovery visibly. Fields are camelCase; a
@@ -55,8 +64,9 @@ PascalCase field, as the old C# app wrote, is reported as an error.
   account's transactions; its rules remain, with unavailable targets.
 - **Configure account** for a folder that has statements but no config, such
   as one just removed: the original account ID is recovered from the current
-  snapshot when it is unambiguous. If no ID or several IDs are found, you
-  must supply the original settings. MiM never guesses.
+  snapshot when it is unambiguous, and no other ID is accepted. If none is
+  found, you supply the settings. If several are found, MiM refuses: restore
+  the original `AccountConfig.json` from a backup. MiM never guesses.
 
 ## Uploading a folder
 
@@ -82,9 +92,11 @@ non-directory destination parents, before creating a batch.
 
 **Staging and promotion:** every accepted file is copied to
 `staging/<batch>/files`. The manifest records each file's path, account, size,
-SHA-256, decision (promoted, duplicate, or rejected), destination, and time. A
-file whose SHA-256 already exists in that account is a duplicate and is not
-promoted, whatever its name. New files keep their relative path. A name
+SHA-256, decision (promoted, duplicate, or rejected), destination, the file
+it duplicates, and a message, plus one `stagedAt` time for the batch. A file
+whose SHA-256 matches a file the account already reads (within its filters
+and subfolder setting), or another file in the same upload, is a duplicate
+and is not promoted, whatever its name. New files keep their relative path. A name
 collision with different content becomes `name (1).ext`, so existing files
 are never overwritten. Deduplication is per account, so the same bytes in two
 accounts are kept for both.
@@ -101,17 +113,24 @@ Every upload is followed by a full, deterministic rebuild over all
 discoverable statements:
 
 1. Choose the institution parser, falling back to the generic parser.
-2. Parse rows, attaching account and import metadata. Identical rows within
-   one file are kept, because they are separate purchases. Identical content
-   in a second, overlapping file is merged into the first.
+2. Parse rows, attaching account and import metadata. Files are read in
+   sorted path order. Identical rows within one file are kept, because they
+   are separate purchases. A row in a later, overlapping file whose content
+   is already known is merged into the first copy (so a later file with more
+   identical copies than the earlier one loses the extras).
 3. Match relationships (orders to charges, transfers) and synthesize small
    adjustment children ([domain-rules.md](domain-rules.md)).
-4. Replay `LatestMergedEdits.json`.
+4. Replay the saved rules, moving exact-ID targets whose transactions got new
+   IDs ([edits-and-rules.md](edits-and-rules.md#targets-after-an-id-change)).
 5. Commit both JSON files only if everything succeeded.
 
 If any file fails, the previous snapshot stays live and the response names
-every failing path, including a file that matches the account's filters but
-has an extension other than `.csv`, `.json`, or `.iif`. Promotion never overwrites a file, so uploading a
+every failing path. That includes a file that matches the account's filters
+but has an extension other than `.csv`, `.json`, or `.iif`, and a JSON or IIF
+file in an account whose parser reads only CSV. If matching or replay fails
+(for example, two order records for one line item), the request fails with
+that error and nothing is committed. Promotion never overwrites a file, so
+uploading a
 corrected export does not remove the bad one. Fix or move the bad file on
 disk, then use **Rebuild transactions** (Imports or Settings). The same
 button rebuilds after statements are copied in directly or a data folder is
@@ -119,15 +138,29 @@ restored.
 
 ## Supported sources
 
-| Source                | Inputs     | Specialized behavior                                                                                           |
-| --------------------- | ---------- | -------------------------------------------------------------------------------------------------------------- |
-| Generic bank/card     | CSV        | Header/column discovery, debit/credit conversion                                                               |
-| American Express      | CSV        | Amex columns, phone and category metadata                                                                      |
-| Barclaycard           | CSV        | Banner lines before the header                                                                                 |
-| PayPal                | CSV or IIF | Statement date (time kept as an attribute); skips holds, authorizations, and denied, cancelled, or failed rows |
-| Amazon orders         | CSV        | Order-line synthesis and charge matching                                                                       |
-| Etsy buyer history    | JSON       | Receipt and item reconciliation; item amount is price × quantity                                               |
-| QuickBooks-compatible | IIF        | Transactions and splits                                                                                        |
+The parser is chosen by the account's institution name, compared ignoring
+case and punctuation, and its account type (`getStatementParser()` in
+`parsers/statement/index.ts`):
+
+| Source             | Chosen when                                        | Inputs     | Specialized behavior                                                                                                                                                 |
+| ------------------ | -------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| American Express   | `Amex` or `American Express`                       | CSV        | No header row: date, reference, amount, description, other info                                                                                                      |
+| Barclaycard        | `Barclaycard` or `Barclay Bank`                    | CSV        | Banner lines before the header                                                                                                                                       |
+| PayPal             | `PayPal` and type E-Payment                        | CSV or IIF | Statement date (time kept as an attribute); skips holds, authorizations, and denied, cancelled, failed, removed, placed, and "Update to…" rows; IIF `TRNS` rows only |
+| Amazon orders      | `Amazon` and type Order History                    | CSV        | Shipment date; skips planned shipments; one order record per order and shipment, with its lines; matched to card charges                                             |
+| Etsy buyer history | `Etsy` and type Order History                      | JSON       | Receipt and item reconciliation; item amount is price × quantity                                                                                                     |
+| Generic bank/card  | Anything else, or the right name with another type | CSV only   | Known header names (below); debit/credit conversion                                                                                                                  |
+
+The generic parser reads these headers, ignoring case: `date`, `trans date`
+or `transaction date`; `post date`; `description`, `title` or `payee`;
+`amount`; `debit` (negated) and `credit`; `type`; `reference`; `category`;
+`chkref`; and `account`. `balance` is ignored, and any other column is kept
+as a provider attribute. Without a `type` column it infers the type from the
+name (fee, ATM, loan, interest, points credit, refund or return) or a check
+number. A `type` value must be one it knows (sale, payment, adjustment,
+return, fee, cash advance, or a number), or the rebuild fails. The
+specialized parsers read any file their filters match as their own format,
+whatever its extension.
 
 Excel files must be exported to CSV first. Parsing is strict: duplicate or
 ambiguous columns, non-empty overflow cells, numbers with trailing text, and
@@ -152,10 +185,12 @@ history**. Keep these distinctions in mind:
 A file that the folder's `fileFilters` leave out is `ignored` when it is a
 sync or system file, another format of a file that is imported (same name,
 different extension, such as `Export 2014.QFX` next to `Export 2014.CSV`), or
-a known export or document type (OFX, QFX, QBO, QIF, PDF, XLS and similar).
-Anything else is `unrecognized`: it may be a statement someone renamed, so the
+a known export or document type (OFX, QFX, QBO, QIF, PDF, XLS, DOC, TXT,
+HTML, XML, images, ZIP and similar). A `.csv`, `.json`, or `.iif` file
+outside the filters is `ignored` too. Anything else is `unrecognized`: it may be a statement someone renamed, so the
 Imports page and the explorer warn about it ("N stored files are not
 imported") and list it. The check uses names only, never file contents.
+Symbolic links are shown as `symlink` and never read by a rebuild.
 
 First-import times and past rebuild outcomes were never recorded, and the UI
 says so rather than inventing them. The statement explorer lists at most

@@ -40,32 +40,52 @@ either. In production all three build into one website served by one process.
 ## Code map
 
 ```text
-packages/core/src/          no Node, React, or filesystem (ESLint enforces)
-  models/                   Transaction, Transactions graph, edits and scopes, account and import info
+packages/core/src/          no Node, React, or filesystem (ESLint enforces the imports)
+  models/                   Transaction, Transactions graph (including transfer matching), edits and scopes, account and import info
   matching/                 order lines (Amazon, Etsy) to the card charges they explain
-  aggregation/              grouping and totals used by the reports
+  aggregation/              grouping and totals for the transaction explorer
   normalization/            merchant-name cleanup
+  utils/                    dates, hashing (MD5 IDs), strings, collections
 packages/server/src/
   index.ts, app.ts          startup (restore recovery, config, listen); every router is mounted in app.ts
+  startup.ts                the URL to open and plain messages for listen errors
   config.ts                 ~/.moneyinmotion/config.json: defaults, validation, save
-  routes/                   one Express router per /api area (docs/api.md)
+  routes/                   one Express router per /api area (docs/api.md); request-validation.ts parses with Zod
   middleware/               same-origin checks for mutations, JSON error responses
   validation/               Zod schema for edit requests
   parsers/file-format/      CSV, JSON, and IIF readers
   parsers/statement/        institution parsers; getStatementParser() in index.ts chooses one
   storage/                  FileRepository, atomic JSON writes, AccountConfig codec, path safety
   cache/                    TransactionCache: the live graph, rebuilds, the edit queue, rule management
-  services/                 folder upload, statement inventory, import history, backups, reconnection
+  services/                 folder upload, statement inventory, import history, backups,
+                            reconnection; data-maintenance.ts blocks data requests (423) during a restore
 packages/web/src/
   App.tsx                   routes, one lazy-loaded page each; navigation is in components/layout/Header.tsx
   pages/                    Overview (ReportsPage), Imports, Review (ReviewPage), Accounts, Rule Studio (RulesPage), Settings, Welcome
   components/               by area; /transactions is components/layout/AppShell.tsx
-  api/                      client.ts (HTTP + response types) and hooks.ts (TanStack Query)
-  lib/                      pure, tested calculations: cash-flow (income/spending/savings),
-                            financial-reports (Overview), rules, rule-effects, import-preflight, ...
+  api/                      client.ts (HTTP + response types), hooks.ts (TanStack Query), backups.ts, imports.ts
+  hooks/                    keyboard shortcuts, media queries, transaction-list navigation
+  lib/                      pure, tested calculations (below)
   store/                    Zustand view state
 scripts/                    run.mjs launcher, smoke test, clean, backup-archive.py (used by backups)
 e2e/                        Playwright journey on synthetic statements
+```
+
+The main `web/src/lib` modules:
+
+```text
+card-statements.ts          card statements, their statuses, daily estimates; loadTransactions()
+duplicates.ts               the same row in two overlapping files
+cash-flow.ts                income, spending, savings, undecided credits, investment transfers
+financial-reports.ts        the Overview: reporting grain, periods, breakdowns, review queues, CSV
+statement-checks.ts         marking a flagged statement as checked (a rule)
+rules.ts, rule-effects.ts   rule fields and labels; which rules changed which records
+rule-diagnostics.ts         Rule Studio's health checks and fixes
+transaction-explorer.ts     reporting items, the Transactions page's grouping, transaction CSV
+transaction-navigation.ts   the URL contract every drill-down uses
+transaction-provenance.ts   source file, row and correction chain in transaction details
+import-preflight.ts         checks a folder selection before upload
+import-evidence.ts          what the Imports page can and can't prove about a file
 ```
 
 Tests mirror this layout under each package's `__tests__/`. Vite and Vitest
@@ -118,19 +138,21 @@ only then swaps the copy into memory. See [edits-and-rules.md](edits-and-rules.m
 
 ## Browser data flow
 
-The browser loads the complete transaction graph once. It builds a reporting
-index (complete order details replace their parent payment), then search,
-filters, summaries, and exports all use that index. Rendering is paged at 100
+The browser loads the complete transaction graph once, through
+`loadTransactions()` in `lib/card-statements.ts`. That adds derived records
+that are never stored: daily estimates of card spending where a card's lines
+are missing ([financial-reports.md](financial-reports.md#card-statements)),
+under a synthetic import. Duplicate rows across files and refund links are
+derived on load too. Search, filters, summaries, and exports then use one
+reporting index (complete order details replace their parent payment). Rendering is paged at 100
 transaction rows and 50 rule rows. That bounds DOM size, not network payload.
 
 ## Security boundary
 
 There is no login. Anyone who can reach the port can read and change
 everything, so by default the server should be reached only from the local
-machine. Defense in depth: Helmet headers, same-origin serving,
-`Cache-Control: no-store` on API responses, rejection of cross-origin browser
-mutations, bounded JSON and upload sizes, Zod validation, and path
-containment checks. See [SECURITY.md](../SECURITY.md).
+machine (the default `host` is `127.0.0.1`). [SECURITY.md](../SECURITY.md)
+lists the defense-in-depth measures.
 
 ## Known limitations
 
@@ -142,7 +164,8 @@ hurts.
   holds the full graph. Bulk actions are capped at 1,000 items per request.
 - **Uploads** are held in memory: at most 200 files, 20 MiB per file, and
   100 MiB per request. A chunked request can use multipart memory before the
-  total-size check rejects it.
+  total-size check rejects it. JSON bodies are limited to 2 MB, and a backup
+  ZIP uploaded for restore to 2 GiB (written to a temporary file).
 - **Persistence:** each JSON write is atomic, but the snapshot and edits are
   two files. A crash between the two writes may require replaying edits or a
   restore. Promotion is file by file and is not rolled back if the later

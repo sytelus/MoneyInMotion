@@ -123,8 +123,8 @@ export function RuleChangePreview({
             {preview.missingTargets > 0 && (
               <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
                 {preview.missingTargets} saved transaction references across the rule set are
-                unavailable. These references are kept, but cannot change missing transactions.
-                Review “Needs attention” in Rules.
+                unavailable. These references are kept, but cannot change missing transactions. See
+                “Unavailable references” in Rule Studio.
               </p>
             )}
             {preview.affectedTransactionsCount === 0 && (

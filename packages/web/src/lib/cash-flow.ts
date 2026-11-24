@@ -14,9 +14,10 @@
  *   investment or other account that isn't imported. Neither income nor
  *   spending; shown on its own, in and out.
  * - Transfers and unmatched order details stay outside all of these.
- * - Card payments follow the card statements (`card-statements.ts`): a bank
- *   payment whose billing period has card lines is a transfer, and the lines
- *   count; one with no card lines for its period is spending itself.
+ * - Card payments follow the card statements (`card-statements.ts`): a card
+ *   payment is always a transfer. The card lines count, and where lines are
+ *   missing, derived daily estimates stand in for them.
+ * - Duplicate rows (`duplicates.ts`) are left out.
  */
 import {
   AccountType,

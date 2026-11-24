@@ -2,8 +2,8 @@
  * In-memory cache of the active transaction snapshot.
  *
  * The server is the only supported writer, so the cache changes only through
- * explicit edits and rebuilds. Administrators who change statement files on
- * disk can use the maintenance rebuild in Settings.
+ * explicit edits and rebuilds. After statement files are added or deleted on
+ * disk, **Rebuild transactions** (Imports or Settings) rereads them.
  *
  * @module
  */

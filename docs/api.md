@@ -19,16 +19,20 @@ Errors use an HTTP error status and normally return:
 ```
 
 Invalid request fields return 400 with each failing field named
-(`values.note: ...`). A saved file the server cannot read (the config,
+(`values.note: ...`). JSON bodies are limited to 2 MB (413 above that), and
+malformed JSON returns 400 without echoing the payload. A saved file the server cannot read (the config,
 `LatestMerged.json`, `LatestMergedEdits.json`, or an `AccountConfig.json`)
 returns 422 naming the file. Other unexpected production errors do not expose
 internal exception details.
 Unknown `/api` routes return the same JSON shape with status 404; they never
 fall through to the website's HTML shell.
 
-All API responses use `Cache-Control: no-store`. Mutations from a browser must
-have a matching `Origin` host/port when supplied and must not carry cross-site
-or same-site `Sec-Fetch-Site` values; violations return 403 before body parsing.
+Every response carries Helmet's default security headers (including a Content
+Security Policy), and API responses use `Cache-Control: no-store`. Requests
+other than GET, HEAD, and OPTIONS from a browser must have a matching `Origin`
+host/port when supplied (an unparsable or non-http(s) `Origin` is rejected) and
+must not carry cross-site or same-site `Sec-Fetch-Site` values; violations
+return 403 before body parsing.
 Proxies must preserve the public `Host`. CLI clients without browser-origin
 headers still work; these checks do not replace deployment authentication.
 
@@ -75,16 +79,20 @@ server and are as sensitive as all other data/configuration endpoints.
 | ------------------------------------ | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/backups`                   | None                                                                    | Server home directory, active username/data destination, default filename pattern, archive size limit, matching ZIPs sorted newest filename first.    |
 | `POST /api/backups`                  | Empty JSON object                                                       | 201 with archive name/path, compressed size, creation time, file count and expanded bytes. Creates a new immutable ZIP; no rebuild.                   |
-| `GET /api/backups/download/:name`    | Listed basename                                                         | Attachment download; only matching regular files directly in the server home, not arbitrary paths. A missing name returns 404.                        |
+| `GET /api/backups/download/:name`    | Listed basename                                                         | Attachment download; only matching regular files directly in the server home. A name that isn't a backup filename returns 400; a missing file 404.    |
 | `POST /api/backups/preview`          | `{ "name": "<listed-backup>.zip" }`                                     | Validates and privately stages the saved ZIP. Returns token, expiry, archive summary, exact destination and port restart requirement. No replacement. |
 | `POST /api/backups/preview-upload`   | Multipart field `archive`, one ZIP                                      | Same preview response. Disk-backed temporary upload; 2 GiB maximum; no additional form fields.                                                        |
-| `DELETE /api/backups/preview/:token` | None                                                                    | Discards the matching private preview; does not mutate user data.                                                                                     |
+| `DELETE /api/backups/preview/:token` | None                                                                    | Discards the matching private preview and returns `{ "cancelled": true }`; a token that doesn't match changes nothing.                                |
 | `POST /api/backups/restore`          | `{ "token": "<preview-uuid>", "confirmUsername": "<active-username>" }` | Replaces the whole active data tree/config; returns `restored`, summary, `recoveryDirectory`, and `restartRequired`.                                  |
 
 Only one preview is retained per process; it expires after 15 minutes. Restore
 rechecks the token, exact username, destination and current file/config revision.
-A stale/replaced preview returns 409. Unsafe or damaged archives return 400;
-multipart limit violations return 413. While maintenance runs, data API requests
+These return 409: a stale or replaced preview, data changed since the preview,
+missing Python, saved settings that the running server hasn't applied yet
+(restart first), a data folder that contains the home folder or config, an
+unfinished restore, a failed restore and rollback, and archive work running
+over 10 minutes. A wrong `confirmUsername`, a preview upload without a file,
+and unsafe or damaged archives return 400; multipart limit violations return 413. While maintenance runs, data API requests
 return 423 with retry guidance; health remains available. Delayed JSON/multipart
 requests recheck the maintenance gate before writes. A failed rollback leaves
 data APIs blocked pending restart/recovery.
@@ -98,9 +106,19 @@ financial fields or import/rule event history are created.
 
 ### `GET /api/accounts`
 
-Returns account configs found exactly at `Statements/<account>/AccountConfig.json`,
-with graph-record count, latest record-creation/rebuild timestamp, statement-file
-presence, and the top-level directory expected in browser uploads.
+Returns the accounts found exactly at `Statements/<account>/AccountConfig.json`,
+sorted by title, then ID, as an array of:
+
+```json
+{
+  "config": {},
+  "stats": { "transactionCount": 0, "lastImportedAt": null },
+  "hasStatementFiles": true,
+  "relativeDirectory": "Amex"
+}
+```
+
+`relativeDirectory` is the top-level folder expected in browser uploads.
 `lastImportedAt` is the newest record-creation time, not a reliable
 first-import timestamp.
 
@@ -117,23 +135,29 @@ is an `AccountConfig` with `accountInfo`, `fileFilters`, and `scanSubFolders`.
 Account types are restricted to the supported financial and order-history
 types. Order-history configuration is currently restricted to Amazon or Etsy
 and requires at least one parent-charge match tag. File filters support `*`,
-`*.extension`, or one exact filename. Returns 409 if a top-level account
-directory or discovered account already has the logical ID; ID comparison is
-case-insensitive.
+`*.extension`, or one exact filename; they default to `["*.csv"]`, and
+`scanSubFolders` defaults to true. `requiresParent` is derived from the account
+type, and unknown fields return 400. Returns 201 with the account summary, or
+409 if a top-level folder or discovered account already has the ID (compared
+ignoring case).
 
 ### `PUT /api/accounts/:id`
 
 Updates a config atomically. The account ID may change only before statement
 files and transactions exist. A safe rename moves the account directory; if
 the subsequent config replacement fails, the directory rename is rolled back.
-This endpoint does not rebuild. The website's **Save and rebuild** command
-calls it first, then `POST /api/import/rebuild`, reporting both outcomes.
+Returns the updated summary. An unknown ID returns 404, an ID change after
+statements or transactions exist returns 400, and a duplicate ID or existing
+target folder returns 409. This endpoint does not rebuild. The website's
+**Save and rebuild** command calls it first, then `POST /api/import/rebuild`,
+reporting both outcomes.
 
 ### `DELETE /api/accounts/:id`
 
-Deletes `AccountConfig.json`. It deletes the directory only if it is empty and
-reports whether statement files were preserved. It never recursively deletes
-source data.
+Deletes `AccountConfig.json`. It deletes the directory only if it is then
+empty, and never recursively deletes source data. Returns
+`{ deletedId, removedDirectory, keptStatementFiles }` (`keptStatementFiles` is
+true when the folder wasn't empty), or 404 for an unknown ID.
 Existing snapshot records remain until rebuild. The next rebuild excludes the
 removed account, and its exact-target rules can then refer to unavailable records.
 
@@ -147,9 +171,10 @@ identity. Unknown does not mean the folder is safe to assign an arbitrary old ID
 ### `POST /api/accounts/:folder/reconnect`
 
 Accepts an `AccountConfig` and explicitly restores only the missing configuration
-in an existing real directory. Raw statements are preserved. Existing configs,
-duplicate account IDs, conflicting known historical IDs, and ambiguous historical
-identities return 409. If no identity is retained, the user must supply it; the
+in an existing real directory, returning 201 with the account summary. Raw
+statements are preserved. An invalid folder name returns 400. Existing configs,
+duplicate account IDs, a sibling folder whose name differs only by case,
+conflicting known historical IDs, and ambiguous historical identities return 409. If no identity is retained, the user must supply it; the
 UI never silently substitutes the folder name for a historical logical ID.
 
 ## Transactions and rules
@@ -168,14 +193,33 @@ Accepts an array of validated `TransactionEditData` objects and returns:
 { "affectedTransactionsCount": 12 }
 ```
 
+Each edit has `id`, `auditInfo`, `scopeFilters` (1–20), `values`, and
+`sourceId`; unknown fields return 400. `values` may set:
+
+| Field               | Value                                                                  |
+| ------------------- | ---------------------------------------------------------------------- |
+| `transactionReason` | A `TransactionReason` number (the type)                                |
+| `transactionDate`   | An ISO date-time                                                       |
+| `amount`            | A finite number                                                        |
+| `entityName`        | The merchant name                                                      |
+| `categoryPath`      | 1–20 category segments                                                 |
+| `note`              | Text                                                                   |
+| `isFlagged`         | `true` or `false`: **Mark for review**                                 |
+| `statementCheck`    | `{ "difference": <number>, "note": <text> }`: a checked card statement |
+
+Each field is `{ "value": …, "isVoided": false }` to set it,
+`{ "value": null, "isVoided": true }` to restore the imported value, or left
+out. Text is limited to 10,000 characters.
+
 The server validates every field type, date, scope parameter count, amount
 range, and scope content hash. A request must have 1–100 edits, each with at
 least one scope and one changed or voided field. The complete batch is
 preflighted before any transaction changes. It is applied to a candidate graph,
 persisted, and only then swapped into the live cache, so validation or disk
 failure leaves the active graph unchanged. Resubmitting a saved rule unchanged
-is a no-op. A stale exact transaction ID, or a saved rule ID reused with
-different content, returns 409; malformed input returns 400.
+is a no-op. A stale exact transaction ID, a rule ID reused with different
+content (saved or in the same batch), or a snapshot whose corrections lack
+their rule history returns 409; malformed input returns 400.
 
 ### `POST /api/transaction-edits/manage`
 
@@ -191,11 +235,14 @@ Changes or deletes saved rules, or adds new ones, as one batch:
 
 Each change (1–1,000) names the saved rule exactly as last read (`previous`,
 or `null` to add) and its replacement (`next`, or `null` to delete). A rule
-may clear a field it previously set. The whole set is replayed against the
-imported baseline on a copy of the graph. The response has `revision`,
-`affectedTransactionsCount`, `totalRules`, up to 10 `samples` of before/after
-effective values, and `missingTargets` (exact-ID targets not in the graph).
-With `preview: true` nothing is saved. A commit with `expectedRevision`
+may clear a field it previously set, but an added rule must set at least one.
+`preview` is required, and `expectedRevision` is lowercase hex. The whole set
+is replayed against the imported baseline on a copy of the graph. The
+response has `revision`, `affectedTransactionsCount`, `totalRules`, up to 10
+`samples`, and `missingTargets` (the number of exact-ID targets not in the
+graph). Each sample is `{ id, before, after }` with the effective `name`,
+`amount`, `date`, `reason`, `category`, `note`, `flagged`, and
+`statementCheck`. With `preview: true` nothing is saved. A commit with `expectedRevision`
 returns 409 if transactions or rules changed since that preview; a stale
 `previous`, a repeated rule ID, or a newly selected transaction that no
 longer exists also returns 409.
@@ -231,8 +278,10 @@ Multipart fields:
 - `files`: repeated file parts, at least one and at most 200;
 - `relativePaths`: a JSON string array positional to `files`.
 
-Each file is limited to 20 MiB and the request to 100 MiB; size-limit failures
-return 413. The website validates all selected paths against the account-folder
+Each file is limited to 20 MiB and the request to 100 MiB. Exceeding the file
+count, part count, or a size limit returns 413. A missing or invalid
+`relativePaths`, a count that doesn't match the files, or an unsafe path
+returns 400. The website validates all selected paths against the account-folder
 list before sending file bytes. The server repeats account-folder validation
 before staging or promotion; an unknown or misspelled folder rejects the whole
 request with no filesystem changes. Files in a subdirectory beneath a valid
@@ -243,6 +292,7 @@ subfolder scanning. The response has two sections:
 {
   "staging": {
     "batchId": "...",
+    "stagedAt": "...",
     "manifestPath": "staging/.../manifest.json",
     "promotedCount": 3,
     "duplicateCount": 1,
@@ -263,6 +313,9 @@ subfolder scanning. The response has two sections:
 }
 ```
 
+Each `staging.files` entry has `relativePath`, `accountId`, `status`, `sha256`,
+`destinationPath`, `duplicateOf`, `message`, and `sizeBytes`.
+
 A 201 response means staging/promotion was processed; callers must still check
 `rebuild.committed`. If it is false, the response lists parse failures and the
 last known-good snapshot remains authoritative.
@@ -279,13 +332,15 @@ broadens or drops them silently.
 ### `POST /api/import/rebuild`
 
 Runs the same full rebuild over server-side statements without an upload. This
-is a maintenance operation. It returns the `rebuild` object shown above.
+is a maintenance operation. It returns the `rebuild` object shown above, with
+status 200 even when `committed` is false, so check that field.
 
 ### `GET /api/import/history`
 
-Read-only view of existing staging manifests. Query fields: zero-based `page`,
-`pageSize` (1–50), `search`, and `status` (`all`, `promoted`, `duplicate`, or
-`rejected`). Returns `entries`, `total`, `totalRecorded`, `unreadableCount`,
+Read-only view of existing staging manifests. Query fields: zero-based `page`
+(default 0), `pageSize` (1–50, default 10), `search` (at most 300 characters),
+and `status` (`all`, the default, `promoted`, `duplicate`, or `rejected`).
+Invalid values return 400, and a page past the end returns the last page. Returns `entries`, `total`, `totalRecorded`, `unreadableCount`,
 `page`, and `pageSize`. Regular-file and size/schema validation prevents unsafe
 or malformed receipts being presented as valid. Pagination bounds the response;
 the service still scans manifests before filtering.

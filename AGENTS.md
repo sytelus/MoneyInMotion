@@ -17,8 +17,9 @@ when it disagrees with the code.
   then rebuild. Browser upload is only a bulk copy into those folders.
 - `D:\Dropbox\MoneyAI\` holds the old C# app's data. It is **strictly
   read-only**, and nothing in this repo reads it any more.
-- Never commit statements, snapshots, edits, private config, or screenshots
-  with financial values. Tests use small synthetic fixtures.
+- Follow the data handling rules in [SECURITY.md](SECURITY.md): never commit
+  statements, snapshots, edits, private config, or screenshots with financial
+  values. Tests use small synthetic fixtures.
 - Tests and scripts must never touch the real config. On Windows,
   `os.homedir()` reads `USERPROFILE`, not `HOME`.
 
@@ -27,7 +28,7 @@ when it disagrees with the code.
 - Commit and push often, straight to `master`, once tests and lint pass.
 - Before calling work done, run the **Before committing** checks in
   [docs/development.md](docs/development.md#commands). To check the real app,
-  start `run.bat` and open the URL it prints (`http://localhost:3001`).
+  start `run.bat` and open the URL it prints (`http://127.0.0.1:3001`).
   Don't start a second server on the live data; use a temporary `HOME` and
   `USERPROFILE` and another port for experiments.
 - Windows is the primary platform; keep Linux working too (CI runs both).

@@ -15,11 +15,13 @@ a schedule. Add items when real use shows a need.
 
 ## Known gaps
 
-- [ ] Extend the Playwright journeys (`e2e/`) to rule management, restore,
-      and account removal/reconfiguration.
+- [ ] Extend the Playwright journey (`e2e/`) to Rule Studio, the Review page,
+      restore, and account removal/reconfiguration. It already covers a quick
+      category rule and its Undo.
 - [ ] Explain reconciliation decisions (why an order or transfer was linked),
       and allow durable manual link/unlink.
-- [ ] Staging retention: list and remove old upload batches.
+- [ ] Staging retention: remove old upload batches (Upload history already
+      lists them).
 - [ ] Bound upload memory while decoding chunked multipart bodies.
 - [ ] Coverage gaps: flag missing months per account so incomplete totals are
       visible.
@@ -31,8 +33,13 @@ a schedule. Add items when real use shows a need.
       parsers ignore the file type; Papaparse guesses the delimiter.
 - [ ] `GET /api/config` can rewrite the config file; a read should not write.
 - [ ] Web: one shared `Transactions` graph per snapshot instead of one per
-      page (store, Overview, Rules, Imports each rebuild it), and Rules and
-      Transactions sort/page state in the URL.
+      page (store, Overview, Review, Rules, Imports each rebuild it), and Rule
+      Studio's search, filters, sort and page in the URL (only `?rule=` is
+      there now).
+- [ ] UI consistency: give the hover-only explanations on Rule Studio's
+      health cards and issue badges and on the Review table's status cells a
+      keyboard and touch path, and move hard-coded `amber-*`, `emerald-*` and
+      `red-*` status colors to shared tokens.
 
 ## Ideas, only if real use calls for them
 

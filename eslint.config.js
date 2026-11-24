@@ -79,6 +79,21 @@ export default [
         { name: 'window', message: 'Core must remain independent of browser windows.' },
         { name: 'document', message: 'Core must remain independent of the browser DOM.' },
       ],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['node:*', 'fs', 'fs/*', 'path', 'os', 'crypto', 'child_process', 'url'],
+              message: 'Core must run without Node modules.',
+            },
+            {
+              group: ['react', 'react-*', 'express', '@moneyinmotion/server', '@moneyinmotion/web'],
+              message: 'Core must not depend on the website or the server.',
+            },
+          ],
+        },
+      ],
     },
   },
   {

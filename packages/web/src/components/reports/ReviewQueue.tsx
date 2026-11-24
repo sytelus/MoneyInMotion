@@ -35,7 +35,7 @@ export function ReviewQueue({
       key: 'statements',
       label: 'Card statements that don’t add up',
       description:
-        'Card lines that don’t add up to the payment for their billing period, or lines with no payment found. Totals still equal what was paid.',
+        'Card lines that don’t add up to the payments for their billing period, or lines with no payment found. Totals count the lines, plus estimates where lines are missing.',
       Icon: CreditCard,
       basis: 'records',
     },

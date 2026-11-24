@@ -11,7 +11,8 @@ run.bat dev
 
 Use `./run.sh dev` on Linux or macOS. It installs dependencies if needed and
 starts the API (`tsx watch`) plus Vite. Open `http://localhost:5173`. Vite
-proxies `/api` to the port in `~/.moneyinmotion/config.json`. Both reload on
+proxies `/api` to `localhost` on the port in `~/.moneyinmotion/config.json`,
+so dev mode needs `host` left at `127.0.0.1` (or `0.0.0.0`). Both reload on
 save, including edits to `packages/core`: Vite reads core source through an
 alias, and the API through the `source` export condition in
 `packages/core/package.json`.
@@ -59,13 +60,22 @@ npm run test:e2e           # build, then the same journey
 
 Run one Vitest project or file with `npx vitest run --project server` or
 `npx vitest run packages/web/__tests__/lib/rules.test.ts`. VS Code launch
-configurations debug the API server and the core tests.
+configurations debug the API server and the core tests. **Debug Server** uses
+your real config and data, like `run.bat dev`.
 
 **Before committing:** typecheck, lint, format check, and tests. For server,
 build, or script changes, also run the build, the smoke test, and Playwright.
-CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs the same
-checks on Ubuntu and Windows, plus `npm audit`, the launcher's `--help`, and
-the pruned Linux install from `install.sh`.
+CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs on every
+push and pull request:
+
+- **Ubuntu:** shell syntax of `run.sh` and `install.sh`, the launcher's
+  `--help`, typecheck, lint, format check, tests, build, `npm audit`,
+  Playwright, then the pruned install from `install.sh` and the smoke test.
+- **Windows:** the launcher's `--help`, typecheck, tests, build, the smoke
+  test, and Playwright.
+
+Dependabot ([`.github/dependabot.yml`](../.github/dependabot.yml)) proposes
+npm updates weekly and GitHub Actions updates monthly. `.nvmrc` pins Node 24.
 
 ## Conventions
 
@@ -85,10 +95,8 @@ The [code map](architecture.md#code-map) shows where each kind of code lives.
   `HOME`, and don't spawn `python3` or `npm` directly (see `findPythonCommand`
   and `scripts/run.mjs`). Prefer Node scripts over shell scripts.
 - Comment _why_ a domain or safety decision exists, not what a line does.
-- UI: follow [UX guidelines](ux-guidelines.md). Use accessible labels,
-  keyboard paths, and visible focus, and never signal status by color alone.
-  Status colors come from the shared `Notice` and `Badge` tokens. The app has
-  one complete light theme.
+- UI: follow the [UX guidelines](ux-guidelines.md), including their
+  accessibility and color rules.
 - Dependencies: prefer a plain function or a platform API over a new package.
   Use `npm ci` normally and `npm install` only to change the lockfile, and
   commit `package-lock.json` with it.
@@ -104,9 +112,11 @@ The [code map](architecture.md#code-map) shows where each kind of code lives.
 - **Web:** API client, navigation state, pages and workflows, reports, and
   rule effects.
 - **End to end (`e2e/`, Playwright):** one serial journey against the built
-  server in a fresh temporary home and data root. It creates accounts, uploads
-  `e2e/fixtures/statements`, checks the Overview figures, saves an income
-  decision and reloads, and creates a backup. Run
+  server in a fresh temporary home and data root, on port 3920
+  (`playwright.config.ts`; `e2e/teardown.ts` removes the folder afterwards).
+  It creates accounts, uploads `e2e/fixtures/statements`, checks the Overview
+  figures, saves an income decision and reloads, sets a merchant's category
+  and undoes it, and creates a backup. Run
   `npx playwright install chromium` once per machine. Add a step only when a
   workflow spans pages or depends on the real server; everything else belongs
   in Vitest.
@@ -130,18 +140,21 @@ variants. List it in
 [data-and-imports.md](data-and-imports.md#supported-sources), then rebuild a
 copy of real data to check it.
 
-**Add an editable field:** extend `EditedValues` in
-`core/src/models/transaction-edit.ts` and the effective value in
-`transaction.ts`, the Zod schema in `server/src/validation`, and the editor in
-`web/src/components/editing/RuleValuesEditor.tsx` with `web/src/lib/rules.ts`.
-See [edits-and-rules.md](edits-and-rules.md#adding-an-editable-field) for what
+**Add an editable field:** extend `EditedValues` and `mergeField` in
+`core/src/models/transaction-edit.ts` and the effective value (validator and
+getter) in `transaction.ts`; the Zod schema in `server/src/validation` and the
+preview samples in `server/src/cache/rule-management.ts`; and the editor in
+`web/src/components/editing/RuleValuesEditor.tsx` with `ruleFields` in
+`web/src/lib/rules.ts` (mark it `readOnly` when another screen sets it, as
+for `statementCheck`). Document it in the `values` table in
+[api.md](api.md#post-apitransaction-edits). See [edits-and-rules.md](edits-and-rules.md#adding-an-editable-field) for what
 to test.
 
 **Add to the Overview or a report:** put the calculation in
 `web/src/lib/financial-reports.ts` (or `cash-flow.ts` for income and spending
 classification) with tests, render it from a component in
 `web/src/components/reports`, and compose it in `pages/ReportsPage.tsx`. See
-[financial-reports.md](financial-reports.md#module-boundaries).
+[financial-reports.md](financial-reports.md#modules-and-tests).
 
 **Add an API endpoint:** add it to the router in `server/src/routes`
 (mounted in `app.ts`), validate input with Zod, add the call to

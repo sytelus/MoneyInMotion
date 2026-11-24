@@ -10,18 +10,23 @@ transaction IDs. Accepted changes save immediately, and previews save nothing.
 - **Conditions** (all must match; several values inside one condition are
   alternatives): all or no transactions, exact transaction IDs, imported
   merchant name, normalized name, any or all name words, account IDs,
-  transaction types, and an amount range (non-negative bounds plus an
-  incoming or outgoing direction).
+  transaction types, and an amount range. An amount range has non-negative
+  bounds and tests the imported amount; it matches outgoing amounts when it
+  says so, and incoming amounts otherwise.
 - **Changes** to any of: amount, date, type (reason), merchant name,
   category, note, and **Mark for review**. A review mark is a personal
-  reminder and doesn't affect totals. Each field can be left alone, set,
-  cleared, or **restored to the imported value**. Restoring is an explicit
-  marker that cancels earlier rules for that field.
+  reminder and doesn't affect totals. In the editor each field can be left
+  alone, set, or **restored to the imported value**. Restoring is an explicit
+  marker that cancels earlier rules for that field. A new rule must set a
+  non-empty value; an older saved rule may keep an empty one, which Rule
+  Studio shows as "clear value".
 - A **statement check** (`statementCheck: { difference, note }`) records that
   you looked at a card statement that doesn't add up and accept its
-  difference. It is set from the Review page or a statement's details on one
-  line of the statement, and Rule Studio shows it without editing it. See
-  [Card statements](financial-reports.md#card-statements).
+  difference. It is saved on the statement's last line from the Review page
+  or the statement's details panel. Rule Studio shows it but doesn't edit it.
+  See [Checked statements](financial-reports.md#checked-statements).
+
+The exact request format is in [api.md](api.md#post-apitransaction-edits).
 
 ## How replay works
 
@@ -52,8 +57,17 @@ transaction IDs. Accepted changes save immediately, and previews save nothing.
   flag-only rule (keeping its ID) rather than adding another, so toggling
   never piles up rules.
 - Note, other fields, and bulk changes use the full editor with a preview.
-  When the selected records disagree on a field, the editor starts it empty
-  instead of proposing one record's value.
+  `TransactionEditWorkflow` is that single flow for one record, a selection,
+  or all filtered records. Targets are picked by merchant, date, account, and
+  amount instead of opaque IDs. When the selected records disagree on a
+  field, the editor starts it empty instead of proposing one record's value
+  (the type starts at the first record's type). **Back to editing** keeps the
+  draft, and **Cancel** saves nothing.
+- Transaction details show current and imported values, related records, the
+  statement source (path, format, row, institution reference), and the
+  correction chain: which rule controls which field, and which rules were
+  overridden. Missing rules or targets are shown as unavailable, never
+  guessed.
 
 ## Saving safely
 
@@ -61,27 +75,34 @@ The website saves every change through rule management,
 `POST /api/transaction-edits/manage`, with
 `{ preview, changes: [{ previous, next }], expectedRevision }`. `previous` is
 null to create, and `next` is null to delete; a replacement keeps the rule ID.
-(`POST /api/transaction-edits` still appends rules for API clients.) The
-server:
+(`POST /api/transaction-edits` still appends up to 100 rules for API
+clients.) The server runs one change at a time, previews and rebuilds
+included, and:
 
 1. validates the whole batch, checks `previous` against saved rules, and
    rejects new exact-ID targets that don't exist;
-2. refuses to commit if the snapshot changed since the preview (stale
-   revision), and refuses a snapshot with corrections but incomplete rule
-   history;
-3. replays everything on a copy, recalculates order completeness, writes both
-   JSON files atomically (restoring them on a caught write error), and then
+2. when the request carries `expectedRevision` (every previewed save does),
+   refuses to commit if transactions or rules changed since the preview, and
+   refuses a snapshot with corrections but incomplete rule history;
+3. replays everything on a copy, recalculates order completeness, writes each
+   JSON file atomically (restoring both if either write fails), and then
    swaps the copy into memory.
 
-The previous edits file gets a timestamped backup. Apart from the quick
-category Undo, there is no undo and no per-rule history, so deleting requires
-a preview and a confirmation. A save rejected as stale (409) fetches a fresh
-preview before it can be saved again.
+The previous edits file gets a timestamped backup. There is no per-rule
+history. The quick edits save without a preview and rely on the `previous`
+check alone: **Set category** with its Undo, a single record's review mark,
+and marking a statement as checked with its **Undo check**. Every other
+change, including any delete in Rule Studio, needs a preview and a
+confirmation. A save rejected as stale (409) fetches a fresh preview before
+it can be saved again.
 
-## Explaining effects (Rule Studio and transaction details)
+## Rule Studio
 
-`lib/rule-effects.ts` derives explanations from each transaction's
-`appliedEditIdsDescending`. It never changes any data.
+Rule Studio (`/rules`) is a compact table with search, filters, impact
+sorting, bulk edit and delete (up to 1,000), JSON export, and
+`/rules?rule=<id>` for a rule's details and matched records. Its labels come
+from `lib/rule-effects.ts`, which derives them from each transaction's
+`appliedEditIdsDescending` and never changes any data:
 
 | Term                   | Meaning                                                            |
 | ---------------------- | ------------------------------------------------------------------ |
@@ -91,45 +112,45 @@ preview before it can be saved again.
 | Unavailable references | Exact IDs in the rule that no longer exist. No money is missing    |
 
 A match is not proof that a value changed, and match counts include order
-parents, so they are not money totals. **Purpose** is derived, not stored:
-rules with exact IDs are corrections, rules with neither exact IDs nor a
-no-match condition are automations, and the remaining rules have a no-match
-condition. Rule Studio (`/rules`) is a compact table with search, filters,
-impact sorting, bulk edit and delete (up to 1,000), JSON export, and
-`/rules?rule=<id>` for a rule's details and matched records.
+parents, so they are not money totals. Each rule's **purpose** is derived,
+not stored: a rule with a no-match condition is **Inactive**; otherwise a rule
+with exact IDs is a **Correction** and the rest are **Automations**.
 
-**Rule health** (`lib/rule-diagnostics.ts`, derived, never stored) walks the
-same chains once. For each rule it counts matches, the records where it
-writes the winning value of a field ("wins"), and which later rules replace
-its values and which earlier ones it replaces. A rule can have these issues,
-each a card at the top of the studio that filters the table:
+## Rule health
+
+`lib/rule-diagnostics.ts` (derived, never stored) walks the same chains once.
+For each rule it counts matches, the records where it writes the winning
+value of a field ("wins"), and which later rules replace its values and which
+earlier ones it replaces. A rule can have these issues, each a card at the
+top of the studio that filters the table:
 
 | Issue                  | Meaning                                                                     | Fix offered                          |
 | ---------------------- | --------------------------------------------------------------------------- | ------------------------------------ |
 | No matches             | Matches no record (an automation may still match future imports)            | Delete                               |
 | Overridden             | Matches records, but later rules replace every value it sets on all of them | Delete, or **Make this rule win**    |
 | Duplicate              | Same conditions and changes as an earlier rule                              | Delete this copy                     |
-| Unavailable references | Exact IDs not in the loaded history; the rule saved no description of them  | Remove them (or delete if none left) |
+| Unavailable references | Exact IDs not in the loaded history                                         | Remove them (or delete if none left) |
 | Category conflict      | A merchant's records get different winning categories from different rules  | **Use for all**, or keep it          |
 
-A rule with none of these is "working as expected". Deleting no-match or
-overridden rules changes no value, because no winning value comes from them.
-**Make this rule win** deletes the rule and appends an identical one with a
-new ID, so it runs last. **Use for all** appends a normalized-name rule for
-the merchant (imported normalized name), which also covers future imports;
-the older rules then show as overridden. Conflicts can be intended, so
-nothing is changed automatically. Every fix goes through the same preview and
-confirmation as any rule change.
+The Category conflict card counts merchants; the others count rules. A rule
+with none of these is "working as expected".
 
-Transaction details show current and imported values, related records, the
-statement source (path, format, row, institution reference), and the
-correction chain: which rule controls which field, and which rules were
-overridden. Missing rules or targets are shown as unavailable, never guessed.
+- Deleting no-match or overridden rules changes no value, because no winning
+  value comes from them. Deleting a duplicate can change values when another
+  rule runs between the two copies.
+- Choosing an issue card also offers one fix for every rule it lists, through
+  one preview: **Delete N rules** (no matches, overridden, duplicate) or
+  **Remove unavailable references**.
+- **Make this rule win** is offered whenever a later rule replaces one of this
+  rule's values. It deletes the rule and appends an identical one with a new
+  ID, so it runs last. It is disabled while the rule has unavailable
+  references, because new exact-ID targets must exist.
+- **Use for all** appends a normalized-name rule for the merchant (imported
+  normalized name), which also covers future imports; the older rules'
+  category values are then overridden.
 
-`TransactionEditWorkflow` is the single edit flow for one record, a
-selection, or all filtered records. Targets are picked by merchant, date,
-account, and amount instead of opaque IDs. **Back to editing** keeps the
-draft. **Cancel** saves nothing.
+Conflicts can be intended, so nothing is changed automatically. Every fix
+goes through the same preview and confirmation as any rule change.
 
 ## Targets after an ID change
 
@@ -142,6 +163,7 @@ Otherwise the reference stays as it was and is reported as unavailable.
 ## Adding an editable field
 
 The core effective-value logic, rule replay, the server Zod schema, and the
-editor UI must all change together. Test create, update,
+editor UI must all change together (the files are listed in
+[development.md](development.md#common-changes)). Test create, update,
 delete, narrowing scopes, precedence, missing targets, parent completeness,
 concurrent requests, a failed save, and reload.

@@ -30,7 +30,8 @@ not a review process.
 
 - Design for years of history and hundreds of rules. Provide search, filters,
   stable sorting, visible result counts, and paging, and say whether an action
-  applies to the page, the selection, or all filtered results.
+  applies to the page, the selection, or all filtered results. Paged lists use
+  the shared `Pagination` control with a visible "x–y of N" range.
 - Use tables for many similar items, cards only for a few distinct summaries,
   and trees for hierarchy. A one-transaction correction gets a compact row,
   not a card.
@@ -41,7 +42,8 @@ not a review process.
   safety steps for risky actions.
 - Drill-downs keep their context. Back, reload, and bookmarks restore the
   same view (state lives in the URL), and returning from a preview keeps the
-  draft.
+  draft. Known exception: Rule Studio keeps only `?rule=` in the URL, not its
+  search, filters, sort, or page ([todo.md](../todo.md)).
 
 ## Language and visuals
 
@@ -58,10 +60,15 @@ not a review process.
   ignored." Never advertise an unsupported format such as Excel.
 - Every unfamiliar badge or count explains what it means, why it is there,
   whether money is affected, and what to do. The explanation is reachable by
-  keyboard and touch, not only by hover.
+  keyboard and touch, not only by hover (use `HelpHint`). A few places still
+  explain only on hover ([todo.md](../todo.md)).
 - Use color and icons generously to aid recognition, with real contrast. Pair
-  color with text or icons, and check actual rendered contrast, including
-  tinted panels and charts.
+  color with text or icons, never signal status by color alone, and check
+  actual rendered contrast, including tinted panels and charts. Status colors
+  should come from the shared `Notice` and `Badge` tones; some components
+  still hard-code `amber-*` and `emerald-*` classes.
+- Use accessible labels and visible keyboard focus on every control. The app
+  has one complete light theme.
 - Size a warning to its risk. Routine consequences belong in the button label;
   large warnings are for real risks such as excluding history or changing
   many records.
@@ -90,9 +97,9 @@ not a review process.
   offer categorizing. Empty pages say what to do and have the button for it.
 - **Rules are explainable**: conditions, matched records, fields this rule
   controls, fields that later rules override, and unavailable targets
-  explained with the next steps. Rule Studio names each kind of problem
-  (no matches, overridden, duplicate, unavailable references, category
-  conflicts) and offers its fix, always through a preview.
+  explained with the next steps. Rule Studio names each kind of
+  [problem](edits-and-rules.md#rule-health) and offers its fix, always
+  through a preview.
 
 ## Checking your work
 

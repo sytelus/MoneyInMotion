@@ -45,8 +45,8 @@ sudo -H -u moneyinmotion bash -lc 'cd /opt/moneyinmotion && ./install.sh'
 prunes development packages so the VM runs only what the server needs. Run it
 again after every upgrade; it reinstalls the build tools first.
 
-Write the service user's config. It is the only setting source, also editable
-in **Settings**, and changes take effect after a restart:
+Write the service user's config. It is the only setting source, and changes
+take effect after a restart. **Settings** can edit everything but `host`:
 
 ```bash
 sudo -H -u moneyinmotion mkdir -p /home/moneyinmotion/.moneyinmotion
@@ -95,8 +95,11 @@ access gateway in front of `127.0.0.1:3001`. It must:
 - preserve the browser-facing `Host` header (including a non-default port),
   plus `Origin` and `Sec-Fetch-Site` when present, because the API rejects
   browser changes from other origins;
-- accept multipart bodies up to 100 MiB (at most 200 files, 20 MiB each); and
-- allow a long upstream timeout for the rebuild that follows an upload.
+- accept multipart bodies up to 100 MiB (at most 200 files, 20 MiB each) for
+  `/api/import/folder`, and up to 2 GiB for `/api/backups/preview-upload`
+  (restoring a backup ZIP from the browser); and
+- allow a long upstream timeout for the rebuild that follows an upload, and
+  up to 10 minutes for creating or restoring a backup.
 
 Don't cache API responses in a shared cache, and don't log statement
 filenames, request bodies, or edit payloads.

@@ -15,21 +15,24 @@ the firewall on shared networks. If you deploy to a VM ([docs/deployment.md](doc
 private network or VPN, or behind an authenticating HTTPS reverse proxy.
 Never expose the port directly to the Internet.
 
-Defense in depth, which does **not** establish identity: Helmet headers;
-site and API on one origin; `Cache-Control: no-store`; browser mutations with
-a foreign `Origin` or cross-site Fetch Metadata are rejected before their
-bodies are read; bounded JSON and upload sizes; Zod validation; path
-containment; no symlink following below account folders; and generic error
-messages in production.
+Defense in depth, which does **not** establish identity (this is the one list
+of these measures; [docs/api.md](docs/api.md) has the exact rules):
+
+- Helmet security headers, and the site and API on one origin;
+- `Cache-Control: no-store` on API responses;
+- browser changes with a foreign `Origin`, or same-site or cross-site Fetch
+  Metadata, rejected before their bodies are read;
+- bounded JSON and upload sizes, and Zod validation of every request;
+- path containment, and no symlinks followed below account folders; and
+- generic messages for unexpected errors in production.
 
 ## Data handling rules
 
 - Never commit statements, snapshots, edits, staging batches, private config,
   or screenshots with financial values. Reduce failures to sanitized fixtures.
-- Never write to the old C# app's folder (`D:\Dropbox\MoneyAI\`); it is
-  strictly read-only.
-- Don't log request bodies, uploaded contents, corrected values, or full
-  paths.
+- Don't log request bodies, uploaded contents, or corrected values. Error
+  messages go to the server's console as they are, and a filesystem error
+  can name a file's full path, so treat the console output as private too.
 - Backups are **unencrypted** ZIPs in the server user's home folder. Keep an
   encrypted copy on another device. Restore only archives you trust: the
   checksums detect damage, not tampering.
