@@ -18,7 +18,7 @@
  */
 
 import Papa from 'papaparse';
-import { cleanMerchantName, type ImportedValues } from '@moneyinmotion/core';
+import { cleanMerchantName, type ForeignAmount, type ImportedValues } from '@moneyinmotion/core';
 import type { ParsedRow } from '../file-format/types.js';
 import { StatementParserBase } from './statement-parser-base.js';
 
@@ -88,6 +88,16 @@ function headerRow(header: readonly string[], columns: readonly string[]): Parse
     else if (value.trim()) row[name] = detailText(value);
   });
   return row;
+}
+
+/** "Foreign Spend Amount: 5,794.00 Indian Rupees", sometimes with fees after it. */
+function foreignAmountIn(details: string | undefined): ForeignAmount | null {
+  const match =
+    /Foreign Spend Amount:\s*([\d,]+(?:\.\d+)?)\s+(\p{L}[\p{L} .]*?)(?=\s*(?:Commission|Currency|$))/imu.exec(
+      details ?? '',
+    );
+  const amount = Number(match?.[1]?.replace(/,/g, ''));
+  return match && amount > 0 ? { amount, currency: match[2]!.trim() } : null;
 }
 
 /** A phone number standing on its own line of the details. */
@@ -174,6 +184,7 @@ export class AmexParser extends StatementParserBase {
     importedValues.phoneNumber = phoneNumber ?? phoneIn(attributes['extended details']);
     importedValues.providerCategoryName =
       categoryName ?? importedValues.providerCategoryName ?? null;
+    importedValues.foreign = foreignAmountIn(attributes['extended details']);
     importedValues.merchantName = cleanMerchantName(
       attributes['merchant'],
       importedValues.entityName,

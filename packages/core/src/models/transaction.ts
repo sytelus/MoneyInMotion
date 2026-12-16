@@ -40,6 +40,13 @@ import { normalize } from '../normalization/entity-name-normalizer.js';
 // ImportedValues — the input bag for constructing a new Transaction
 // ---------------------------------------------------------------------------
 
+export interface ForeignAmount {
+  /** Always positive; the transaction's own sign says which way the money went. */
+  amount: number;
+  /** As printed: "Indian Rupees", "EUR". */
+  currency: string;
+}
+
 /**
  * Input values provided by a statement parser when creating a new transaction.
  *
@@ -63,6 +70,10 @@ export interface ImportedValues {
   subAccountName?: string | null;
   /** A cleaner merchant name to show (`cleanMerchantName`); rules use `entityName`. */
   merchantName?: string | null;
+  /** The amount charged in another currency, as the statement gives it. */
+  foreign?: ForeignAmount | null;
+  /** The account's balance after this row, when the statement has a running balance. */
+  balance?: number | null;
   accountNumber?: string | null;
   checkReference?: string | null;
   requiresParent?: boolean | null;
@@ -98,6 +109,8 @@ export interface TransactionData {
   phoneNumber?: string | null;
   address?: string | null;
   merchantName?: string | null;
+  foreign?: ForeignAmount | null;
+  balance?: number | null;
   subAccountName?: string | null;
   accountNumber?: string | null;
   checkReference?: string | null;
@@ -371,6 +384,8 @@ export class Transaction {
       address: importedValues.address ?? null,
       subAccountName: importedValues.subAccountName ?? null,
       ...(importedValues.merchantName ? { merchantName: importedValues.merchantName } : {}),
+      ...(importedValues.foreign ? { foreign: importedValues.foreign } : {}),
+      ...(importedValues.balance != null ? { balance: importedValues.balance } : {}),
       accountNumber: importedValues.accountNumber ?? null,
       checkReference: importedValues.checkReference ?? null,
       providerAttributes: importedValues.providerAttributes ?? null,
@@ -512,6 +527,12 @@ export class Transaction {
   }
   get merchantName(): string | null | undefined {
     return this.data.merchantName;
+  }
+  get foreign(): ForeignAmount | null | undefined {
+    return this.data.foreign;
+  }
+  get balance(): number | null | undefined {
+    return this.data.balance;
   }
   get subAccountName(): string | null | undefined {
     return this.data.subAccountName;
@@ -1047,6 +1068,7 @@ export class Transaction {
       if (!isNullOrWhitespace(value) && isNullOrWhitespace(this.data[field]))
         missing[field] = value;
     }
+    if (other.data.foreign && !this.data.foreign) missing.foreign = other.data.foreign;
     const own = this.data.providerAttributes ?? {};
     const added = Object.entries(other.data.providerAttributes ?? {}).filter(
       ([key, value]) => !isNullOrWhitespace(value) && isNullOrWhitespace(own[key]),

@@ -23,6 +23,7 @@ import {
   stageAndPromoteFolder,
   type FolderUploadFile,
 } from '../services/folder-import-service.js';
+import { readBankBalances } from '../services/bank-balances-service.js';
 import { pruneCategorySuggestions } from '../services/category-suggestion-service.js';
 import { readImportHistory } from '../services/import-history-service.js';
 import { putBack, removeStatement, undoUpload } from '../services/statement-removal-service.js';
@@ -99,6 +100,10 @@ export function createImportRouter(
 
   router.post('/history/:batchId/put-back', async (req, res) => {
     res.json(await putBack(config, cache, req.params.batchId));
+  });
+
+  router.get('/balances', (_req, res) => {
+    res.json(readBankBalances(config));
   });
 
   router.get('/files/skipped', async (_req, res) => {

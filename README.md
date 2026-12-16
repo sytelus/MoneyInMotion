@@ -72,11 +72,11 @@ These goals decide what gets built and how. The behavior docs under
   investments you don't import (an **Investment transfer**) is shown on its
   own, as neither income nor spending. See
   [docs/financial-reports.md](docs/financial-reports.md).
-- **USD, with foreign-currency support planned.** Amounts are USD. For a
-  foreign-currency transaction, the goal is to use the conversion the
-  institution supplied, or look up the rate for that date from an online
-  service and let you confirm it. The original amount, currency, and rate
-  stay visible. This is not implemented yet.
+- **USD, with the original amount kept.** Amounts are USD, as the institution
+  converted them. When a statement says what was charged in another currency,
+  that amount and the rate it implies stay visible. Statements that are
+  themselves in another currency aren't supported yet; the goal is to look up
+  the rate for the date from an online service and let you confirm it.
 
 **Engineering**
 
@@ -165,12 +165,13 @@ ZIP backups from Settings.
    dates), with every figure linking to its transactions.
 4. **Transactions:** search, filter, and inspect records. Correct one, several,
    or all filtered records, or turn a correction into a reusable rule.
-5. **Review:** what needs a look after an import, with suggested answers you
+5. **Review:** what needs a look after an import, whether your checking and
+   savings agree with the bank's own balance, and suggested answers you
    can accept in a click or two: categories, refunds, order links, small
    adjustments. Suggestions come from fixed rules and your own past choices,
    and every answer can be undone.
 6. **Rule Studio:** write, find, inspect, bulk-edit, or delete rules, see
-   which records each one affects, and fix rules that do nothing, repeat
+   which records each one affects, rename a category everywhere, and fix rules that do nothing, repeat
    another, point at missing records, or disagree about a category.
 7. **Settings:** configuration, rebuild, full backup, and restore.
 

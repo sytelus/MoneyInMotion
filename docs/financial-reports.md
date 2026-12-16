@@ -75,8 +75,7 @@ an ordinary saved correction. It can be broadened into a rule (for example, all
 "AMEX STATEMENT CREDIT" rows) or deleted later. Any explicit type correction
 counts as a decision, even one that keeps the same type.
 
-Amounts are USD. The domain has no currency metadata yet; see
-[the plan](#planned-foreign-currency-transactions).
+Amounts are USD; see [Foreign currency](#foreign-currency).
 
 ## Refunds
 
@@ -250,10 +249,11 @@ look after an import, and the import and rebuild results link to it:
    includes "Adds up with the next statement", and "More lines than paid"
    includes "No payment found"), then the flagged statements, largest
    difference first, each with **Checked…**, then the checked ones;
-3. rows found in two files;
-4. the Overview's review queues (below) for all dates;
-5. the [suggested answers](#suggested-answers); and
-6. Rule Studio's issue count. It adds up the counts on the
+3. checking and savings against [your bank's balance](#your-banks-balance);
+4. rows found in two files;
+5. the Overview's review queues (below) for all dates;
+6. the [suggested answers](#suggested-answers); and
+7. Rule Studio's issue count. It adds up the counts on the
    [rule health](edits-and-rules.md#rule-health) cards, so a rule with two
    issues counts twice, and category conflicts count merchants.
 
@@ -276,6 +276,29 @@ agree with the visible items. `reviewTests()` in `lib/financial-reports.ts`
 defines each queue for the counts and the transaction filter alike. Records
 you accepted as they are (`reviewed`) are in none of them, except your own
 review marks.
+
+### Your bank's balance
+
+`lib/balance-check.ts` compares the history of each checking and savings
+account with balances the bank itself stated. Between two balance dates, the
+transactions must add up to the change in the balance. When they do, nothing in
+between is missing or counted twice; this is the only check here that doesn't
+depend on the imported rows themselves.
+
+- **Where balances come from:** OFX, QFX, and QBO files in the statement
+  folders, and the running balance column of a CSV (a day's closing balance).
+  When two sources give different balances for one day, that day is skipped.
+- **Matches:** to the cent, leaving out duplicate rows as the totals do. A
+  transaction that the bank dates up to 5 days apart from the statement still
+  matches, and "All periods checked" says so.
+- **Differs:** shows the amount, and the one transaction or left-out duplicate
+  of exactly that amount, if there is one.
+- **Doesn't show:** anything before the first balance or after the last one, or
+  two errors in one period that cancel.
+
+Cards are left out. The balance a card download states includes pending charges
+and follows one card number, so it proves nothing either way; cards are checked
+through their [payments](#card-statements).
 
 ### Suggested answers
 
@@ -307,8 +330,9 @@ from the file.
 
 **Categories** (`lib/category-suggestions.ts`) use, in order: a merchant you
 already categorized under another spelling; a word in the name that at least
-three of your merchants share and 90% of them agree on; and a built-in word
-list, translated to the closest category you use. When the evidence agrees
+three of your merchants share and 90% of them agree on; the type of store
+printed in the card's details ("SHOE STORE"); and a built-in word list, the last
+two translated to the closest category you use. When the evidence agrees
 only on a broader category, that one is suggested. Stores that sell
 everything (Amazon, PayPal, checks) get none. To measure a change to these
 rules, use `suggest(name, except)`, which leaves one merchant out of the
@@ -372,7 +396,8 @@ aggregate CSV. Printing is not a second calculation implementation.
 | `lib/statement-checks.ts`                        | The rule change that marks a statement as checked or undoes it.                                  |
 | `lib/review-suggestions.ts`                      | Suggested answers for the Review page.                                                           |
 | `lib/people.ts`                                  | Who records belong to, and which categories are personal.                                        |
-| `lib/category-suggestions.ts`                    | Category suggestions from your own choices and a word list.                                      |
+| `lib/category-suggestions.ts`                    | Category suggestions from your own choices, store types, and a word list.                        |
+| `lib/balance-check.ts`                           | Checking and savings against the bank's own balance.                                             |
 | `lib/statement-coverage.ts`                      | Which statements are missing, by account.                                                        |
 | `pages/ReportsPage.tsx`                          | API loading/empty/error states, date/account scope, overview composition, export/print actions.  |
 | `pages/ReviewPage.tsx`                           | The Review page.                                                                                 |
@@ -399,7 +424,8 @@ Tests live in `packages/web/__tests__/`:
 - `lib/card-statements.test.ts`: payments, billing periods, statuses, the
   running balance, estimates, duplicate rows, and statement checks;
 - `lib/review-suggestions.test.ts`: suggestions, the rules they save and
-  undo, manual links, and missing statements;
+  undo, manual links, missing statements, renaming a category, and the bank
+  balance check;
 - `pages/ReportsPage.test.tsx`: the initial period, exact URL drill-downs,
   daily and monthly charts, exports, print, and loading, error, and empty
   states;
@@ -410,10 +436,14 @@ A browser review should also check 320 px and desktop layouts, keyboard
 operation, chart and table readability, the print layout, and the actual
 result counts after following each drill-down.
 
-## Planned: foreign-currency transactions
+## Foreign currency
 
-All reporting stays in USD. For a non-USD transaction, the import should use
-the converted amount when the institution supplies it. Otherwise it should
+All reporting is in USD, as the institution converted it. When the statement
+also gives the original amount (detailed Amex exports do), it is kept as
+`foreign` and shown with the transaction, next to the rate it implies, and in
+the transaction export. It never enters a total.
+
+**Planned:** statements that are themselves in another currency. The import should
 look up the rate for the transaction date from a public exchange-rate service
 (only the currency pair and date are sent) and ask the user to confirm it. The
 original amount, currency, rate, and rate source stay visible in the

@@ -47,6 +47,9 @@ import {
 } from '../lib/rule-diagnostics.js';
 import { RuleHealthPanel } from '../components/rules/RuleHealthPanel.js';
 import { CategoryConflicts } from '../components/rules/CategoryConflicts.js';
+import { RenameCategory } from '../components/rules/RenameCategory.js';
+import { useLoadedSuggestions, useSaveSuggestions } from '../api/review.js';
+import { renamedPath, type CategoryRename } from '../lib/category-rename.js';
 
 const PAGE_SIZE = 50;
 /** The server accepts at most this many rule changes in one request. */
@@ -72,6 +75,11 @@ export const RulesPage: React.FC = () => {
   const [page, setPage] = useState(0);
   const resultsRef = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const suggestions = useLoadedSuggestions();
+  const saveSuggestions = useSaveSuggestions();
+  const [renaming, setRenaming] = useState(false);
+  /** The rename being previewed, if that is what `changes` holds. */
+  const [rename, setRename] = useState<CategoryRename | null>(null);
   const [editor, setEditor] = useState<TransactionEditData[] | null>(null);
   const [duplicate, setDuplicate] = useState<{
     scopes: ScopeFilter[];
@@ -165,6 +173,14 @@ export const RulesPage: React.FC = () => {
       next.delete('rule');
       return next;
     });
+  /** Loaded suggestions would bring the old name back, so they follow a saved rename. */
+  const renameSuggestions = (applied: CategoryRename) => {
+    const renamed = (suggestions.data ?? []).flatMap((item) => {
+      const path = [...renamedPath(item.path, applied)];
+      return path.join('\u0001') === item.path.join('\u0001') ? [] : [{ ...item, path }];
+    });
+    if (renamed.length) saveSuggestions.mutate(renamed);
+  };
   const openEditor = (rulesToEdit: TransactionEditData[]) => {
     setDuplicate(null);
     setEditor(rulesToEdit);
@@ -178,6 +194,7 @@ export const RulesPage: React.FC = () => {
     closeInspection();
   };
   const closeEditor = () => {
+    setRename(null);
     setEditor(null);
     setDuplicate(null);
     setChanges(null);
@@ -207,6 +224,7 @@ export const RulesPage: React.FC = () => {
   };
   const openRule = (id: string) => setParams({ rule: id });
   const showChanges = (next: RuleChange[]) => {
+    setRename(null);
     setEditor(null);
     setDuplicate(null);
     setChanges(next);
@@ -246,10 +264,15 @@ export const RulesPage: React.FC = () => {
               repeat another, point at missing records, or disagree about a category.
             </p>
           </div>
-          <Button disabled={!transactions} onClick={() => openEditor([])}>
-            <Plus className="mr-2 h-4 w-4" />
-            Create rule
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={!transactions} onClick={() => setRenaming(true)}>
+              Rename a category…
+            </Button>
+            <Button disabled={!transactions} onClick={() => openEditor([])}>
+              <Plus className="mr-2 h-4 w-4" />
+              Create rule
+            </Button>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <span>
@@ -959,6 +982,23 @@ export const RulesPage: React.FC = () => {
             }}
           />
         )}
+        {saveSuggestions.isError && (
+          <p role="alert" className="text-sm text-destructive">
+            The rules were renamed, but the loaded category suggestions still use the old name. Load
+            them again with the new name, or clear them on Review.
+          </p>
+        )}
+        {renaming && transactions && (
+          <RenameCategory
+            transactions={transactions}
+            onClose={() => setRenaming(false)}
+            onPreview={(next, applied) => {
+              setRenaming(false);
+              showChanges(next);
+              setRename(applied);
+            }}
+          />
+        )}
         {changes && (
           <RuleChangePreview
             transactions={transactions ?? undefined}
@@ -966,6 +1006,7 @@ export const RulesPage: React.FC = () => {
             onClose={closeEditor}
             onBack={editor ? () => setChanges(null) : undefined}
             onSaved={(result) => {
+              if (rename) renameSuggestions(rename);
               closeEditor();
               closeInspection();
               setSelected(new Set());

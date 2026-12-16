@@ -57,7 +57,7 @@ packages/server/src/
   parsers/statement/        institution parsers; getStatementParser() in index.ts chooses one
   storage/                  FileRepository, atomic JSON writes, AccountConfig codec, path safety
   cache/                    TransactionCache: the live graph, rebuilds, the edit queue, rule management
-  services/                 folder upload, statement inventory and removal, import history, backups, category suggestions,
+  services/                 folder upload, statement inventory and removal, import history, backups, category suggestions, bank balances,
                             reconnection; data-maintenance.ts blocks data requests (423) during a restore
 packages/web/src/
   App.tsx                   routes, one lazy-loaded page each; navigation is in components/layout/Header.tsx
@@ -82,7 +82,9 @@ statement-checks.ts         marking a flagged statement as checked (a rule)
 rules.ts, rule-effects.ts   rule fields and labels; which rules changed which records
 rule-diagnostics.ts         Rule Studio's health checks and fixes
 review-suggestions.ts       suggested answers for the Review page
-category-suggestions.ts     category suggestions from your own choices and a word list
+category-suggestions.ts     category suggestions from your own choices, store types, and a word list
+category-rename.ts          renaming a category in every rule
+balance-check.ts            checking and savings against the bank's own balance
 people.ts                   who records belong to; categories that are personal
 record-rules.ts             one-click decisions as rules, and undoing them
 links.ts                    linking orders and transfers by hand

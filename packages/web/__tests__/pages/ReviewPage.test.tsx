@@ -11,6 +11,7 @@ const include = vi.fn();
 vi.mock('../../src/api/hooks.js', () => ({
   useTransactions: () => useTransactionsMock(),
   useManageRules: () => ({ mutate, isPending: false }),
+  useBankBalances: () => ({ data: [] }),
   useSkippedFiles: () => ({
     data: [
       {

@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { TransactionCache } from '../../src/cache/transaction-cache.js';
 import { buildConfig } from '../../src/config.js';
 import { decodeStatement, detectContentType } from '../../src/parsers/file-format/index.js';
+import { ledgerBalance, readBankBalances } from '../../src/services/bank-balances-service.js';
 import { includeSkippedFile, readSkippedFiles } from '../../src/services/skipped-files-service.js';
 import { FileRepository } from '../../src/storage/file-repository.js';
 
@@ -132,4 +133,16 @@ it('recognizes formats and encodings by content', () => {
     expect(() => detectContentType(text!)).toThrow(kind);
   expect(decodeStatement(Buffer.from('Café', 'utf8'))).toBe('Café');
   expect(decodeStatement(Buffer.from('Café', 'latin1'))).toBe('Café');
+});
+
+it('reads the balances banks state in OFX files, and nothing else from them', () => {
+  const ofx = (balance: string) =>
+    `OFXHEADER:100\n<OFX><LEDGERBAL><BALAMT>${balance}<DTASOF>20240131120000[0:GMT]</LEDGERBAL><AVAILBAL><BALAMT>9<DTASOF>20240201</AVAILBAL></OFX>`;
+  const { config } = arrange({ 'a.qfx': ofx('-1,250.75'), 'b.ofx': ofx('N/A'), 'c.qif': 'x' });
+  expect(readBankBalances(config)).toEqual([
+    { accountId: 'amex', date: '2024-01-31', balance: -1250.75, file: 'Amex/a.qfx' },
+  ]);
+  expect(
+    ledgerBalance('<LEDGERBAL><BALAMT>5.00</BALAMT><DTASOF>20240102</DTASOF></LEDGERBAL>'),
+  ).toEqual({ date: '2024-01-02', balance: 5 });
 });

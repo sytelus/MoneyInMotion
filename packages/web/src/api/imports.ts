@@ -61,6 +61,18 @@ export interface StatementChangeResult {
   rebuild: SnapshotBuildResponse;
 }
 
+/** A balance the bank stated in an OFX-type download next to the statements. */
+export interface BankBalance {
+  accountId: string;
+  date: string;
+  balance: number;
+  file: string;
+}
+
+export function getBankBalances(): Promise<BankBalance[]> {
+  return request('/api/import/balances');
+}
+
 /** A stored file of an unknown type, read to see what it holds. Dates and sums are of new rows. */
 export interface SkippedFile {
   path: string;

@@ -135,6 +135,14 @@ parents, so they are not money totals. Each rule's **purpose** is derived,
 not stored: a rule with a no-match condition is **Inactive**; otherwise a rule
 with exact IDs is a **Correction** and the rest are **Automations**.
 
+**Rename a category…** (`lib/category-rename.ts`) changes a category in every
+rule that sets it, after the usual preview. Choose one category, which takes
+everything under it along, or a name used in several ("Mum" in both
+"Clothing / Mum" and "Medical / Mum"). Rules keep their conditions, IDs, and
+order. Loaded category suggestions are renamed too. Renaming to a category you
+already use merges the two, which can't be told apart again afterwards. Categories that
+come from a statement aren't in any rule, so they aren't offered.
+
 ## Rule health
 
 `lib/rule-diagnostics.ts` (derived, never stored) walks the same chains once.

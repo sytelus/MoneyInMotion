@@ -177,6 +177,9 @@ case and punctuation, and its account type (`getStatementParser()` in
 that the account's filters include is recognized by its contents
 (`parsers/file-format/detect.ts`), as UTF-8 or the Windows encoding older bank
 exports use. PDF, Excel, OFX/QFX/QBO, QIF, and web pages are refused by name.
+OFX, QFX, and QBO files next to the statements are still worth keeping: the
+balance they state is used to
+[check the history](financial-reports.md#your-banks-balance).
 
 **American Express** exports come in three layouts, told apart row by row. A
 purchase reads the same from each:
@@ -191,15 +194,16 @@ purchase reads the same from each:
   check the amounts after the first import.
 
 Besides the amounts, the detailed and current layouts give the cardholder,
-merchant, address, phone, and notes such as a flight's route. Any CSV can name
+merchant, address, phone, the amount in the original currency (`foreign`), and
+notes such as a flight's route or the type of store. Any CSV can name
 the person in a "Card Member", "Cardmember", "Cardholder", or "Cardholder
 Name" column.
 
 The generic parser reads these headers, ignoring case: `date`, `trans date`
 or `transaction date`; `post date`; `description`, `title` or `payee`;
 `amount`; `debit` (negated) and `credit`; `type`; `reference`; `category`;
-`chkref`; and `account`. `balance` is ignored, and any other column is kept
-as a provider attribute. Without a `type` column it infers the type from the
+`chkref`; `account`; and `balance`, the running balance, which is kept only for
+the balance check. Any other column is kept as a provider attribute. Without a `type` column it infers the type from the
 name (fee, ATM, loan, interest, points credit, refund or return) or a check
 number. A `type` value must be one it knows (sale, payment, adjustment,
 return, fee, cash advance, or a number), or the rebuild fails. The

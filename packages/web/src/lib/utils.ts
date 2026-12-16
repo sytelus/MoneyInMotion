@@ -115,3 +115,8 @@ export function getMonthName(month: number): string {
   const date = new Date(2000, month - 1, 1);
   return date.toLocaleDateString('en-US', { month: 'long' });
 }
+
+/** "5,794.00 Indian Rupees": an amount in the currency the purchase was made in. */
+export function formatForeign(foreign: { amount: number; currency: string }): string {
+  return `${foreign.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${foreign.currency}`;
+}

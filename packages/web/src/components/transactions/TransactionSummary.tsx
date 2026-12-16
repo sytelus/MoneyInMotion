@@ -10,7 +10,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Link } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Flag } from 'lucide-react';
 import { NetAggregator, personLabel, type Transaction } from '@moneyinmotion/core';
-import { formatDate } from '../../lib/utils.js';
+import { formatDate, formatForeign } from '../../lib/utils.js';
 import { transactionCategory } from '../../lib/transaction-explorer.js';
 import { AmountDisplay } from './AmountDisplay.js';
 import { useTransactionsStore } from '../../store/transactions-store.js';
@@ -146,6 +146,18 @@ const SingleDetail: React.FC<{ transaction: Transaction }> = ({ transaction }) =
         <DetailRow label="Amount">
           <AmountDisplay amount={transaction.correctedAmount} />
         </DetailRow>
+        {transaction.foreign && (
+          <DetailRow label="Charged as">
+            {formatForeign(transaction.foreign)}
+            <span className="block text-xs text-muted-foreground">
+              {/* Rupees and euros differ by two orders of magnitude: keep four significant digits. */}
+              1 = $
+              {Number(
+                (Math.abs(transaction.amount) / transaction.foreign.amount).toPrecision(4),
+              ).toString()}
+            </span>
+          </DetailRow>
+        )}
         <DetailRow label="Date">{formatDate(transaction.correctedTransactionDate)}</DetailRow>
         <DetailRow label="Account">
           {transactions?.getAccountInfo(transaction.accountId).title || transaction.accountId}

@@ -8,19 +8,14 @@ a schedule. Add items when real use shows a need.
 - [ ] **Amazon refund/return reports.** `Statements/Amazon-returns` has no
       `AccountConfig.json` and no parser, so those files aren't imported. Card
       refunds are already linked to their charges.
-- [ ] **Foreign-currency transactions:** keep the original amount, currency,
-      and rate; use the institution's conversion or a confirmed lookup by date
-      ([plan](docs/financial-reports.md#planned-foreign-currency-transactions)).
+- [ ] **Statements in another currency:** convert them with a confirmed rate
+      lookup by date ([plan](docs/financial-reports.md#foreign-currency)).
       Decide on a rate source first.
 
 ## Known gaps
 
 - [ ] Extend the Playwright journey (`e2e/`) to Rule Studio, the Review page,
       restore, and account removal/reconfiguration.
-- [ ] **Check against the bank's balance.** OFX, QFX, and QBO files in the
-      statement folders hold the bank's balance on a date. Comparing the change
-      between two dates with the transactions proves that nothing is missing or
-      counted twice.
 - [ ] Explain why an order or transfer was linked automatically.
 - [ ] Let the user delete old batches from Import history. Never delete
       them automatically: putting statements back relies on them.

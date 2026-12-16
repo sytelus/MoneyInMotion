@@ -14,6 +14,8 @@ import type { RuleChange } from '../../src/api/client.js';
 import { loadTransactions } from '../../src/lib/card-statements.js';
 import { duplicateRowsOf } from '../../src/lib/duplicates.js';
 import { buildFinancialReport, spendingCategory } from '../../src/lib/financial-reports.js';
+import { checkBalances, runningBalances } from '../../src/lib/balance-check.js';
+import { categoryNames, renameChanges } from '../../src/lib/category-rename.js';
 import { linkChange, transferCandidates, unlinkChange } from '../../src/lib/links.js';
 import { addQuickRule, clearRecordField, setRecordField } from '../../src/lib/record-rules.js';
 import {
@@ -56,6 +58,7 @@ interface Row {
   order?: string;
   attributes?: Record<string, string>;
   who?: string;
+  balance?: number;
 }
 
 /** A saved snapshot, as the website loads it: matched, with the given categories. */
@@ -76,6 +79,7 @@ function snapshot(rows: Row[]) {
       parentChildMatchFilter: row.order,
       providerAttributes: row.attributes,
       subAccountName: row.who,
+      balance: row.balance,
     });
     txns.addNew(tx, info, { id: file, portableAddress: file, contentHash: file }, true);
     if (row.category)
@@ -460,5 +464,95 @@ describe('people', () => {
       ['Lee Park', 13],
       ['Not recorded', 21],
     ]);
+  });
+});
+
+describe('renaming a category', () => {
+  it('renames a name wherever it appears, or one category and what is under it', () => {
+    const before = snapshot([
+      { date: '2024-01-02', amount: -1, name: 'A', category: ['Clothing', 'Mum'] },
+      { date: '2024-01-03', amount: -2, name: 'B', category: ['Food', 'Out', 'Mum'] },
+      { date: '2024-01-04', amount: -3, name: 'C', category: ['Gifts', 'To Mum'] },
+    ]);
+    expect(categoryNames(before).names).toEqual([{ name: 'Mum', categories: 2 }]);
+    const paths = (transactions: Transactions) =>
+      [...transactions.topLevelTransactions].map((tx) => tx.categoryPath.join(' / '));
+    const named = saved(before, renameChanges(before, { kind: 'name', from: 'mum', to: 'Ann' }));
+    expect(paths(named)).toEqual(['Clothing / Ann', 'Food / Out / Ann', 'Gifts / To Mum']);
+    expect(named.editsCount).toBe(before.editsCount);
+    const moved = renameChanges(named, { kind: 'category', from: ['Food', 'Out'], to: ['Dining'] });
+    expect(paths(saved(named, moved))[1]).toBe('Dining / Ann');
+  });
+});
+
+describe('bank balance check', () => {
+  const balance = (date: string, amount: number) => ({
+    accountId: 'checking',
+    date,
+    balance: amount,
+    file: 'a.ofx',
+  });
+  const rows: Row[] = [
+    { account: 'checking', date: '2024-01-10', amount: -40, name: 'Rent' },
+    { account: 'checking', date: '2024-02-02', amount: -25, name: 'SHOP 12', file: 'a.csv' },
+    { account: 'checking', date: '2024-02-02', amount: -25, name: 'SHOP 12 TOWN', file: 'b.csv' },
+    { account: 'checking', date: '2024-03-01', amount: -7, name: 'Late' },
+    { account: 'checking', date: '2024-04-10', amount: -60, name: 'Extra' },
+  ];
+
+  it('finds what matches, what is only timing, and the transaction behind a difference', () => {
+    const [check] = checkBalances(snapshot(rows), [
+      balance('2024-01-01', 500),
+      balance('2024-01-31', 460),
+      balance('2024-01-31', 0),
+      // One $25 purchase, as counted: the duplicate row is left out.
+      balance('2024-02-28', 428),
+      balance('2024-03-31', 428),
+      balance('2024-04-30', 428),
+    ]);
+    expect(
+      check!.intervals.map(({ status, difference, suspect }) => [
+        status,
+        difference,
+        suspect?.kind,
+      ]),
+    ).toEqual([
+      ['match', 0, undefined],
+      ['timing', 0, undefined],
+      ['timing', 0, undefined],
+      ['different', 60, 'extra'],
+    ]);
+  });
+
+  it('points at a duplicate that the bank’s balance says is real', () => {
+    const [check] = checkBalances(snapshot(rows), [
+      balance('2024-01-20', 460),
+      balance('2024-02-20', 410),
+    ]);
+    expect(check!.intervals[0]).toMatchObject({ difference: -25, suspect: { kind: 'left-out' } });
+  });
+
+  it('takes a day’s closing balance from a running balance in either order', () => {
+    const day = [
+      { account: 'checking' as const, date: '2024-01-10', amount: -10, name: 'A', balance: 90 },
+      { account: 'checking' as const, date: '2024-01-10', amount: -20, name: 'B', balance: 70 },
+    ];
+    for (const order of [day, [...day].reverse()])
+      expect(runningBalances([...snapshot(order).topLevelTransactions])).toEqual([
+        { date: '2024-01-10', balance: 70 },
+      ]);
+  });
+});
+
+describe('store type', () => {
+  it('suggests from the type the card company printed when the name says nothing', () => {
+    const details = { 'extended details': '425-555-0100\nSHOE STORE\nREF 1' };
+    const [item] = merchantsToCategorize(
+      snapshot([{ date: '2024-01-02', amount: -9, name: 'Zandu', attributes: details }]),
+    );
+    expect(item!.suggestion).toEqual({
+      path: ['Clothing'],
+      reason: 'your card lists it under “shoe store”',
+    });
   });
 });

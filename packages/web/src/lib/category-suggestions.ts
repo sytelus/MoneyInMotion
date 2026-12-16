@@ -5,7 +5,8 @@
  * 1. **The same merchant under another spelling** that you already
  *    categorized ("Sq *Corner Bakery" → "Corner Bakery Redmond").
  * 2. **A word** that your own categories nearly always agree on ("parking").
- * 3. **A built-in word list** ("grill", "airlines"), translated to the
+ * 3. **The store type** the card company printed ("GROCERY STORES").
+ * 4. **A built-in word list** ("grill", "airlines"), translated to the
  *    closest category you already use.
  *
  * When the evidence agrees only on a broader category ("Food / Eating Out"
@@ -144,6 +145,29 @@ const KEYWORDS: Array<{ words: RegExp; names: string[]; fallback: string[]; labe
   },
 ];
 
+/** Store types card companies print on a line of their own → the word list's label. */
+const STORE_TYPES: Array<[type: RegExp, label: string]> = [
+  [/RESTAURANT|FAST FOOD|CATERER/, 'a restaurant or cafe'],
+  [/GROCER|SUPERMARKET/, 'groceries'],
+  [/AUTO FUEL|SERVICE STATION|GAS STATION/, 'fuel'],
+  [/LODGING|HOTEL|AIR CARRIER|AIRLINE|TRAVEL AGENCY|CAR RENTAL/, 'travel'],
+  [/SHOE STORE|APPAREL|CLOTHING/, 'clothing'],
+  [/MEDICAL SERV|DRUG STORE|PHARMACY|DENTIST|OPTICIAN/, 'a pharmacy or medical office'],
+  [/BEAUTY|BARBER/, 'hair care'],
+  [/MUSIC ?SERVICE/, 'music'],
+  [/PARKING/, 'parking'],
+];
+
+/** The store type in a record's details: a short line in capitals, such as "SHOE STORE". */
+export function storeTypeOf(tx: Transaction): { type: string; label: string } | null {
+  for (const line of (tx.providerAttributes?.['extended details'] ?? '').split('\n')) {
+    if (!/^[A-Z][A-Z/& ]{3,39}$/.test(line)) continue;
+    const match = STORE_TYPES.find(([type]) => type.test(line));
+    if (match) return { type: line.toLowerCase(), label: match[1] };
+  }
+  return null;
+}
+
 /** Words of a merchant name without processor prefixes, digits, and single letters. */
 export function merchantWords(name: string): string[] {
   const words = name
@@ -190,11 +214,14 @@ interface KnownMerchant {
 export class CategorySuggester {
   private readonly used = new Map<string, number>();
   private readonly known = new Map<string, KnownMerchant>();
+  private readonly storeTypes = new Map<string, { type: string; label: string }>();
   private readonly byFirstWord = new Map<string, KnownMerchant[]>();
   private readonly byWord = new Map<string, KnownMerchant[]>();
 
   constructor(transactions: Iterable<Transaction>) {
     for (const tx of transactions) {
+      const storeType = storeTypeOf(tx);
+      if (storeType) this.storeTypes.set(merchantName(tx), storeType);
       // Order items and their shipping or tax lines name products, not merchants.
       if (!tx.categoryPath.length || tx.lineItemType || tx.requiresParent) continue;
       if (/^void/i.test(tx.categoryPath[0]!)) continue;
@@ -226,7 +253,15 @@ export class CategorySuggester {
     const words = merchantWords(name);
     const text = words.join(' ');
     if (!words.length || GENERAL.test(text)) return null;
-    return this.sameMerchant(words, except) ?? this.sharedWord(words, except) ?? this.keyword(text);
+    const storeType = this.storeTypes.get(name);
+    return (
+      this.sameMerchant(words, except) ??
+      this.sharedWord(words, except) ??
+      (storeType
+        ? this.closestCategory(storeType.label, `your card lists it under “${storeType.type}”`)
+        : null) ??
+      this.keyword(text)
+    );
   }
 
   private sameMerchant(words: string[], except?: string): CategorySuggestion | null {
@@ -280,9 +315,13 @@ export class CategorySuggester {
 
   private keyword(text: string): CategorySuggestion | null {
     const entry = KEYWORDS.find(({ words }) => words.test(text));
-    if (!entry) return null;
+    return entry ? this.closestCategory(entry.label, `the name suggests ${entry.label}`) : null;
+  }
+
+  /** The category you use that fits a word list entry best, or its default name. */
+  private closestCategory(label: string, reason: string): CategorySuggestion {
+    const entry = KEYWORDS.find((item) => item.label === label)!;
     for (const name of entry.names) {
-      const reason = `the name suggests ${entry.label}`;
       const top = [...this.used.keys()].find((key) => key.split(' / ')[0]!.toLowerCase() === name);
       if (top) return { path: [top.split(' / ')[0]!], reason };
       const match = [...this.used]
@@ -290,7 +329,7 @@ export class CategorySuggester {
         .sort((a, b) => b[1] - a[1])[0];
       if (match) return { path: match[0].split(' / '), reason };
     }
-    return { path: entry.fallback, reason: `the name suggests ${entry.label}` };
+    return { path: entry.fallback, reason };
   }
 }
 

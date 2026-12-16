@@ -112,4 +112,21 @@ describe('AmexParser', () => {
     expect(value!.amount).toBe(-1007.25);
     expect(() => new AmexParser(row('1,007.25'))).toThrow(/17/);
   });
+
+  it('keeps the amount in the original currency', () => {
+    const foreign = (details: string) =>
+      new AmexParser(
+        `Date,Description,Amount,Extended Details\n01/12/2024,SHOP,9.10,"${details}"\n`,
+      ).getTransactionImportedValues()[0]!.foreign;
+    expect(foreign('LODGING\n Foreign Spend Amount:5,794.00 Indian Rupees')).toEqual({
+      amount: 5794,
+      currency: 'Indian Rupees',
+    });
+    expect(
+      foreign(
+        'Foreign Spend Amount: 8.40 EURO Commission Amount: 0.20 Currency Exchange Rate: 1.1',
+      ),
+    ).toEqual({ amount: 8.4, currency: 'EURO' });
+    expect(foreign('SHOE STORE')).toBeNull();
+  });
 });

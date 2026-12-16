@@ -7,6 +7,7 @@ import { Header } from '../components/layout/Header.js';
 import { ReportPanel } from '../components/reports/ReportPanel.js';
 import { ReviewQueue } from '../components/reports/ReviewQueue.js';
 import { SkippedFiles } from '../components/importing/SkippedFiles.js';
+import { BalanceCheck } from '../components/review/BalanceCheck.js';
 import { CategoryReview } from '../components/review/CategoryReview.js';
 import {
   CreditReview,
@@ -99,6 +100,7 @@ function ReviewContent({ transactions }: { transactions: Transactions }) {
       <SkippedFiles onlyNew />
       <CreditReview transactions={transactions} actions={actions} />
       <CardStatements transactions={transactions} />
+      <BalanceCheck transactions={transactions} />
       <DuplicateRows transactions={transactions} actions={actions} />
       <DetailGapReview transactions={transactions} actions={actions} />
       <OrderReview transactions={transactions} actions={actions} />

@@ -38,6 +38,7 @@ export enum StatementColumnType {
   DebitAmount,
   CreditAmount,
   ProviderAttribute,
+  Balance,
 }
 
 // ---------------------------------------------------------------------------
@@ -213,8 +214,9 @@ export abstract class StatementParserBase {
         return StatementColumnType.CreditAmount;
       case 'reference':
         return StatementColumnType.InstituteReference;
-      case '': // ending comma
       case 'balance':
+        return StatementColumnType.Balance;
+      case '': // ending comma
         return StatementColumnType.Ignore;
       default:
         return StatementColumnType.ProviderAttribute;
@@ -307,6 +309,12 @@ export abstract class StatementParserBase {
           importedValues.amount = this.parseAmount(columnValue);
         }
         break;
+      case StatementColumnType.Balance: {
+        // Evidence for the balance check only, so an odd value is no reason to fail.
+        const balance = Number(columnValue.replace(/[$,\s]/g, '') || NaN);
+        if (Number.isFinite(balance)) importedValues.balance = balance;
+        break;
+      }
       case StatementColumnType.Ignore:
         break;
       case StatementColumnType.ProviderAttribute:

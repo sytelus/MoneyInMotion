@@ -20,6 +20,7 @@ import {
 import type { FolderUploadItem, RuleChange } from './client.js';
 import {
   changeStatements,
+  getBankBalances,
   getSkippedFiles,
   getStatementInventory,
   includeSkippedFile,
@@ -33,6 +34,7 @@ export const queryKeys = {
   statementInventory: ['statement-inventory'] as const,
   /** Under the inventory's key, so every refresh of the files refreshes this too. */
   skippedFiles: ['statement-inventory', 'skipped'] as const,
+  bankBalances: ['statement-inventory', 'balances'] as const,
 } as const;
 
 /**
@@ -93,6 +95,11 @@ export function useRebuildSnapshot() {
         queryClient.invalidateQueries({ queryKey: queryKeys.statementInventory }),
       ]),
   });
+}
+
+/** Balances the bank stated, to check the history against. */
+export function useBankBalances() {
+  return useQuery({ queryKey: queryKeys.bankBalances, queryFn: getBankBalances });
 }
 
 /** Stored files that rebuilds skip, and what each would add. */

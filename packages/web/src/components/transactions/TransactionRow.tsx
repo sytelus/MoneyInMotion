@@ -10,7 +10,7 @@ import React from 'react';
 import { Flag, StickyNote } from 'lucide-react';
 import type { Transaction } from '@moneyinmotion/core';
 import { transactionReasonTitleLookup } from '@moneyinmotion/core';
-import { cn, formatDate } from '../../lib/utils.js';
+import { cn, formatDate, formatForeign } from '../../lib/utils.js';
 import { AmountDisplay } from './AmountDisplay.js';
 import { TransactionContextMenuButton } from '../editing/TransactionContextMenu.js';
 import { isDerivedRecord } from '../../lib/card-statements.js';
@@ -106,6 +106,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
           </span>
           <span className="block truncate text-xs text-muted-foreground">
             {transactionCategory(transaction)} · {reasonTitle}
+            {transaction.foreign && ` · ${formatForeign(transaction.foreign)}`}
           </span>
           <span className="transaction-inline-details block truncate text-xs text-muted-foreground">
             <span className="transaction-inline-date">

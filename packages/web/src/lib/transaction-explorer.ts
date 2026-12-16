@@ -9,6 +9,7 @@ import {
   transactionReasonTitleLookup,
 } from '@moneyinmotion/core';
 import { duplicateRowsOf } from './duplicates.js';
+import { formatForeign } from './utils.js';
 
 /**
  * Same accounting grain as NetAggregator: completed children replace parents.
@@ -148,7 +149,7 @@ export function transactionsCsv(
       'Note',
       'Marked for review',
       'Transaction ID',
-      ...(options ? ['Export basis', 'Transaction type', 'Who'] : []),
+      ...(options ? ['Export basis', 'Transaction type', 'Who', 'Foreign amount'] : []),
       ...(options?.provenance
         ? [
             'Source file',
@@ -180,6 +181,7 @@ export function transactionsCsv(
               transactionReasonTitleLookup[String(t.correctedTransactionReason)] ??
                 String(t.correctedTransactionReason),
               whoLabel(options.collection, t),
+              t.foreign ? formatForeign(t.foreign) : '',
             ]
           : []),
         ...(options?.provenance

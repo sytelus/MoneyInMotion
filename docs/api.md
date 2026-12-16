@@ -289,6 +289,13 @@ Saves nothing. Each has `path`, `error` (why it can't be read, or null),
 details to), and the `from`, `to`, `charges`, and `credits` of the new
 rows.
 
+### `GET /api/import/balances`
+
+The balances that OFX, QFX, and QBO files in the statement folders state, oldest
+first. Each has `accountId`, `date`, `balance` (negative when you owe it), and
+`file`. Nothing else in these files is imported. See
+[Your bank's balance](financial-reports.md#your-banks-balance).
+
 ### `POST /api/import/folder`
 
 Multipart fields:
