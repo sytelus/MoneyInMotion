@@ -170,7 +170,7 @@ ZIP backups from Settings.
    can accept in a click or two: categories, refunds, order links, small
    adjustments. Suggestions come from fixed rules and your own past choices,
    and every answer can be undone.
-6. **Rule Studio:** write, find, inspect, bulk-edit, or delete rules, see
+6. **Rule Studio:** write (from scratch or a template), find, inspect, bulk-edit, or delete rules, see
    which records each one affects, rename a category everywhere, and fix rules that do nothing, repeat
    another, point at missing records, or disagree about a category.
 7. **Settings:** configuration, rebuild, full backup, and restore.

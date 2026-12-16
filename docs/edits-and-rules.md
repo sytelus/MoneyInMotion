@@ -135,6 +135,11 @@ parents, so they are not money totals. Each rule's **purpose** is derived,
 not stored: a rule with a no-match condition is **Inactive**; otherwise a rule
 with exact IDs is a **Correction** and the rest are **Automations**.
 
+**Create rule** can start from a template (`lib/rule-templates.ts`): categorize
+a merchant, count a merchant's credits against spending, treat transfers with a
+name as investments, or use a person's category at a merchant. A template only
+fills in the editor; what is saved is an ordinary rule.
+
 **Rename a category…** (`lib/category-rename.ts`) changes a category in every
 rule that sets it, after the usual preview. Choose one category, which takes
 everything under it along, or a name used in several ("Mum" in both

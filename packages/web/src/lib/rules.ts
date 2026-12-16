@@ -42,6 +42,20 @@ export const scopeNames: Record<ScopeType, string> = {
   [ScopeType.AmountRange]: 'Amount range',
   [ScopeType.Person]: 'Who: cardholder or buyer',
 };
+/** Conditions on single words of the name. */
+export const isWordCondition = (type: ScopeType) =>
+  type === ScopeType.EntityNameAllTokens || type === ScopeType.EntityNameAnyTokens;
+
+/**
+ * Values as a condition stores them. Names are matched word by word, so "shell
+ * oil" typed on one line must become two words; as one it would match nothing.
+ */
+export function conditionValues(type: ScopeType, entered: readonly string[]): string[] {
+  if (!isWordCondition(type)) return [...entered];
+  const words = entered.join(' ').split(/\s+/).filter(Boolean);
+  return words.length ? words : [''];
+}
+
 export function scopeLabel(scope: ScopeFilter): string {
   if (scope.type === ScopeType.TransactionId)
     return `${scope.parameters.length} specific transaction${scope.parameters.length === 1 ? '' : 's'}`;

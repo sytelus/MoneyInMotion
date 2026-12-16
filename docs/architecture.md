@@ -83,6 +83,7 @@ rules.ts, rule-effects.ts   rule fields and labels; which rules changed which re
 rule-diagnostics.ts         Rule Studio's health checks and fixes
 review-suggestions.ts       suggested answers for the Review page
 category-suggestions.ts     category suggestions from your own choices, store types, and a word list
+rule-templates.ts           starting points for a new rule
 category-rename.ts          renaming a category in every rule
 balance-check.ts            checking and savings against the bank's own balance
 people.ts                   who records belong to; categories that are personal

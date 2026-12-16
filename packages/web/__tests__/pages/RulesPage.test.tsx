@@ -163,6 +163,24 @@ describe('RulesPage', () => {
     await waitFor(() => expect(manageRulesMock).toHaveBeenCalled());
     expect(manageRulesMock.mock.calls[0]?.[0][0].previous).toBeNull();
   });
+  it('starts a rule from a template and matches the words typed on one line', async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Create rule' }));
+    fireEvent.change(screen.getByLabelText('Start from'), { target: { value: 'credits' } });
+    fireEvent.change(screen.getByLabelText('Condition 1 values'), {
+      target: { value: 'statement  credit' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }));
+    await waitFor(() => expect(manageRulesMock).toHaveBeenCalled());
+    const { next } = manageRulesMock.mock.calls[0]![0][0];
+    expect(next.scopeFilters).toMatchObject([
+      { type: ScopeType.EntityNameAllTokens, parameters: ['statement', 'credit'] },
+      { type: ScopeType.AmountRange, parameters: ['0', '1000000', 'false'] },
+    ]);
+    expect(next.values).toEqual({
+      transactionReason: { value: TransactionReason.Return, isVoided: false },
+    });
+  });
   it('paginates hundreds of rules, searches and offers bulk edits', () => {
     const data = makeTransactionsData();
     const original = data.edits[0]!;

@@ -17,7 +17,8 @@ import { Select } from '../ui/select.js';
 import { peopleOf } from '../../lib/people.js';
 import { Dialog, DialogContent, DialogFooter } from '../ui/dialog.js';
 import { RuleValuesEditor } from './RuleValuesEditor.js';
-import { editableRule, scopeNames } from '../../lib/rules.js';
+import { conditionValues, editableRule, isWordCondition, scopeNames } from '../../lib/rules.js';
+import { ruleTemplates } from '../../lib/rule-templates.js';
 import type { RuleChange } from '../../api/client.js';
 import { RuleTargetPicker } from './RuleTargetPicker.js';
 import { useAccounts } from '../../api/hooks.js';
@@ -74,6 +75,21 @@ export function RuleEditor({
     ).map((s) => ({ type: s.type, parameters: [...s.parameters] })),
   );
   const [error, setError] = useState('');
+  // Templates are for a rule written from scratch, not for a copy or a correction.
+  const offerTemplates = !rules.length && !initialScopes && !initialValues;
+  const [templateKey, setTemplateKey] = useState('');
+  const template = ruleTemplates.find(({ key }) => key === templateKey);
+  const startFrom = (key: string) => {
+    const chosen = ruleTemplates.find((item) => item.key === key);
+    setTemplateKey(key);
+    setScopes(
+      (chosen?.scopes ?? [{ type: ScopeType.EntityNameAllTokens, parameters: [''] }]).map(
+        ({ type, parameters }) => ({ type, parameters: [...parameters] }),
+      ),
+    );
+    setValues(chosen?.values ?? {});
+    setError('');
+  };
   const changeScope = (index: number, patch: Partial<(typeof scopes)[number]>) =>
     setScopes(scopes.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   const review = () => {
@@ -90,11 +106,18 @@ export function RuleEditor({
         if (typeof field.value === 'string' && !field.value.trim())
           throw new Error(`Enter a value for ${key}, or choose Restore imported value.`);
         if (Array.isArray(field.value) && field.value.some((v: string) => !v.trim()))
-          throw new Error('Category segments cannot be empty.');
+          throw new Error('Enter a category, such as “Food / Coffee”, without empty parts.');
         if (typeof field.value === 'number' && !Number.isFinite(field.value))
           throw new Error('Enter a valid amount.');
       }
-      const filters = bulk ? [] : scopes.map((s) => createScopeFilter(s.type, s.parameters));
+      const filters = bulk
+        ? []
+        : scopes.map((s, index) => {
+            const parameters = conditionValues(s.type, s.parameters);
+            if (parameters.some((value) => !value.trim()))
+              throw new Error(`Condition ${index + 1} is empty. Fill it in or remove it.`);
+            return createScopeFilter(s.type, parameters);
+          });
       const patch = Object.fromEntries(
         Object.entries(values).filter(([, v]) => v != null),
       ) as EditedValues;
@@ -143,6 +166,27 @@ export function RuleEditor({
         }
         className="max-w-3xl"
       >
+        {offerTemplates && (
+          <div className="mb-6 space-y-1">
+            <label className="block text-sm font-medium">
+              Start from
+              <Select
+                className="mt-1"
+                value={templateKey}
+                options={[
+                  { value: '', label: 'A blank rule' },
+                  ...ruleTemplates.map(({ key, label }) => ({ value: key, label })),
+                ]}
+                onChange={(e) => startFrom(e.target.value)}
+              />
+            </label>
+            {template && (
+              <p role="status" className="text-sm text-muted-foreground">
+                {template.help}
+              </p>
+            )}
+          </div>
+        )}
         {!bulk && (
           <fieldset className="mb-6 space-y-3">
             <legend className="mb-2 font-semibold">
@@ -324,12 +368,9 @@ export function RuleEditor({
                         }
                       />
                       <p className="text-xs text-muted-foreground">
-                        One{' '}
-                        {s.type === ScopeType.EntityNameAllTokens ||
-                        s.type === ScopeType.EntityNameAnyTokens
-                          ? 'word'
-                          : 'value'}{' '}
-                        per line. Exact transaction IDs can be copied from transaction details.
+                        {isWordCondition(s.type)
+                          ? 'Whole words from the name, separated by spaces or lines.'
+                          : 'One value per line.'}
                       </p>
                     </>
                   )
