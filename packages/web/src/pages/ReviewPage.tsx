@@ -379,10 +379,11 @@ function DuplicateRows({
   transactions: Transactions;
   actions: ReviewActions;
 }) {
-  const pairs = [...duplicateRowsOf(transactions).duplicateOf].flatMap(([dropId, keepId]) => {
+  const { duplicateOf, settled } = duplicateRowsOf(transactions);
+  const pairs = [...duplicateOf].flatMap(([dropId, keepId]) => {
     const drop = transactions.getTransaction(dropId);
     const keep = transactions.getTransaction(keepId);
-    return drop && keep && !drop.isReviewed ? [{ drop, keep }] : [];
+    return drop && keep && !drop.isReviewed && !settled.has(dropId) ? [{ drop, keep }] : [];
   });
   if (!pairs.length) return null;
   const file = (importId: string) =>

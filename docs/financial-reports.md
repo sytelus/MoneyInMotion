@@ -197,13 +197,18 @@ Checking changes no totals.
 `lib/duplicates.ts`. The core merges rows whose content is identical. A row
 exported in two overlapping files with slightly different text (a bank
 download and a hand-made file, say) is caught here: same account, different
-files, same transaction date and amount, and one name starts with the other
-ignoring case, spacing, and punctuation. Each row pairs with at most one
+files, same transaction date and amount, and one of:
+
+- **Certain:** the same check number, or the same name ignoring case, spacing,
+  and punctuation. The Review page doesn't ask about these.
+- **Likely:** one name starts with the other. The Review page asks.
+
+Different check numbers are always two payments. Each row pairs with at most one
 other, so two real purchases stay two when both files list both. The copy
 with a real post date (or with order details, or from the earlier file)
-counts; the other is left out of every total and statement, shows as
-"Duplicate row: not counted", and is listed on the Review page. Files are
-never changed.
+counts; the other is left out of every total and statement and shows as
+"Duplicate row: not counted". Its details panel can count both copies after
+all. Files are never changed.
 
 ## Breakdowns and drill-downs
 
@@ -252,7 +257,7 @@ look after an import, and the import and rebuild results link to it:
    includes "No payment found"), then the flagged statements, largest
    difference first, each with **Checked…**, then the checked ones;
 3. checking and savings against [your bank's balance](#your-banks-balance);
-4. rows found in two files;
+4. rows found in two files that aren't certainly the same purchase;
 5. the Overview's review queues (below) for all dates;
 6. the [suggested answers](#suggested-answers); and
 7. Rule Studio's issue count. It adds up the counts on the

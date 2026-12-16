@@ -59,6 +59,7 @@ interface Row {
   attributes?: Record<string, string>;
   who?: string;
   balance?: number;
+  check?: string;
 }
 
 /** A saved snapshot, as the website loads it: matched, with the given categories. */
@@ -80,6 +81,7 @@ function snapshot(rows: Row[]) {
       providerAttributes: row.attributes,
       subAccountName: row.who,
       balance: row.balance,
+      checkReference: row.check,
     });
     txns.addNew(tx, info, { id: file, portableAddress: file, contentHash: file }, true);
     if (row.category)
@@ -228,6 +230,22 @@ describe('one-click decisions', () => {
       setRecordField(before, dropped!, { notDuplicate: editValue(true) }),
     );
     expect(duplicateRowsOf(after).duplicateOf.size).toBe(0);
+  });
+
+  it('settles certain duplicates without asking, and never pairs different checks', () => {
+    const pair = (a: Partial<Row>, b: Partial<Row>) => {
+      const row = { date: '2024-01-02', amount: -45, name: 'CHECK' };
+      const transactions = snapshot([
+        { ...row, file: 'a.csv', ...a },
+        { ...row, file: 'b.csv', ...b },
+      ]);
+      const { duplicateOf, settled } = duplicateRowsOf(transactions);
+      return [duplicateOf.size, settled.size];
+    };
+    expect(pair({ name: 'INS PREM 66 ,SAM' }, { name: 'INS PREM 66  SAM' })).toEqual([1, 1]);
+    expect(pair({ check: '2137' }, { check: '02137', name: 'Draft' })).toEqual([1, 1]);
+    expect(pair({ check: '2137' }, { check: '2138', name: 'CHECK PAID' })).toEqual([0, 0]);
+    expect(pair({ name: 'SHELL OIL' }, { name: 'SHELL OIL SEATTLE' })).toEqual([1, 0]);
   });
 });
 
