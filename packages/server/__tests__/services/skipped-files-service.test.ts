@@ -74,6 +74,7 @@ it('reads a detailed export by its contents, and imports only the rows that are 
     error: null,
     rows: 3,
     newRows: 1,
+    detailRows: 2,
     from: '2024-01-12',
     to: '2024-01-12',
     charges: 1007.25,
@@ -91,6 +92,15 @@ it('reads a detailed export by its contents, and imports only the rows that are 
   const after = [...(await cache.getTransactions()).topLevelTransactions];
   // Records you already had keep their identity, so rules about them still apply.
   expect(after.map((tx) => tx.id)).toEqual(expect.arrayContaining(before));
+  // The other rows gain what the detailed export knows; their own text stays.
+  expect(after.find((tx) => tx.entityName === 'CAFE ONE      TOWN')).toMatchObject({
+    subAccountName: 'A MEMBER',
+    providerAttributes: {
+      'other info': 'info',
+      merchant: 'SHOP INC',
+      'extended details': 'TRAVEL®\nnote',
+    },
+  });
   expect(after.find((tx) => tx.entityName === 'NEW SHOP')).toMatchObject({
     amount: -1007.25,
     instituteReference: '320240120003',

@@ -1,5 +1,7 @@
 import {
   ScopeType,
+  personKey,
+  personLabel,
   transactionReasonTitleLookup,
   createScopeFilter,
   type EditedValues,
@@ -38,6 +40,7 @@ export const scopeNames: Record<ScopeType, string> = {
   [ScopeType.AccountId]: 'Account',
   [ScopeType.TransactionReason]: 'Transaction type',
   [ScopeType.AmountRange]: 'Amount range',
+  [ScopeType.Person]: 'Who: cardholder or buyer',
 };
 export function scopeLabel(scope: ScopeFilter): string {
   if (scope.type === ScopeType.TransactionId)
@@ -46,7 +49,11 @@ export function scopeLabel(scope: ScopeFilter): string {
     return `${scope.parameters[2] === 'true' ? 'Outgoing' : 'Incoming'} amount ${scope.parameters[0]}–${scope.parameters[1]}`;
   const params = scope.parameters
     .map((p) =>
-      scope.type === ScopeType.TransactionReason ? (transactionReasonTitleLookup[p] ?? p) : p,
+      scope.type === ScopeType.TransactionReason
+        ? (transactionReasonTitleLookup[p] ?? p)
+        : scope.type === ScopeType.Person
+          ? personLabel(personKey(p) ?? p)
+          : p,
     )
     .join(', ');
   return `${scopeNames[scope.type]}${params ? ': ' + params : ''}`;

@@ -18,12 +18,21 @@ vi.mock('../../src/api/hooks.js', () => ({
         error: null,
         rows: 5,
         newRows: 2,
+        detailRows: 0,
         from: '2024-01-01',
         to: '2024-01-09',
         charges: 30,
         credits: 0,
       },
-      { path: 'Card/seen.exp', error: null, rows: 5, newRows: 0, charges: 0, credits: 0 },
+      {
+        path: 'Card/seen.exp',
+        error: null,
+        rows: 5,
+        newRows: 0,
+        detailRows: 3,
+        charges: 0,
+        credits: 0,
+      },
     ],
   }),
   useIncludeSkippedFile: () => ({ mutate: include, isPending: false }),
@@ -98,7 +107,7 @@ describe('Review page', () => {
         <ReviewPage />
       </MemoryRouter>,
     );
-    const files = screen.getByRole('list', { name: 'Skipped files with new transactions' });
+    const files = screen.getByRole('list', { name: 'Skipped files worth importing' });
     expect(files).toHaveTextContent('2 transactions you don’t have');
     expect(screen.queryByText(/seen\.exp/)).not.toBeInTheDocument();
     fireEvent.click(within(files).getByRole('button', { name: 'Import Card/old.exp' }));

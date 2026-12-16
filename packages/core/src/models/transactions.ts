@@ -18,6 +18,7 @@ import { Transaction, type TransactionData } from './transaction.js';
 import { NetInterAccount, TransactionReason, intersects } from './transaction-reason.js';
 import { AccountType } from './account-info.js';
 import { isSupportedAccountType, normalizeInstituteName } from './account-config.js';
+import { personKey } from '../normalization/person.js';
 import { parseDate } from '../utils/date-utils.js';
 import { containsWordStart } from '../utils/string-utils.js';
 import { deserializeDictionary } from '../utils/collection-utils.js';
@@ -204,7 +205,10 @@ function flattenTransactions(transactions: Iterable<Transaction>): Transaction[]
  * conditions are case-insensitive; amount ranges are magnitudes, with the
  * optional third parameter `"true"` selecting outgoing (negative) amounts.
  */
-function scopePredicate(scopeFilter: ScopeFilter): (tx: Transaction) => boolean {
+function scopePredicate(
+  scopeFilter: ScopeFilter,
+  personOf: (tx: Transaction) => string | null = (tx) => personKey(tx.subAccountName),
+): (tx: Transaction) => boolean {
   const lowered = () => new Set(scopeFilter.parameters.map((p) => p.toLowerCase()));
   switch (scopeFilter.type) {
     case ScopeType.All:
@@ -237,6 +241,13 @@ function scopePredicate(scopeFilter: ScopeFilter): (tx: Transaction) => boolean 
     case ScopeType.AccountId: {
       const accountIds = new Set(scopeFilter.parameters);
       return (tx) => accountIds.has(tx.accountId);
+    }
+    case ScopeType.Person: {
+      const people = new Set(scopeFilter.parameters.map(personKey));
+      return (tx) => {
+        const person = personOf(tx);
+        return person != null && people.has(person);
+      };
     }
     case ScopeType.TransactionReason: {
       const reasons = new Set(scopeFilter.parameters.map(Number));
@@ -429,6 +440,21 @@ export class Transactions {
     return this.mergedIds.get(id);
   }
 
+  /**
+   * Who a record belongs to ({@link personKey}): its own cardholder or buyer,
+   * or else that of the order or payment it is under. Null when no statement
+   * says.
+   */
+  personOf(tx: Transaction): string | null {
+    let current: Transaction | undefined = tx;
+    while (current) {
+      const person = personKey(current.subAccountName);
+      if (person) return person;
+      current = current.parentId ? this.allItemsById.get(current.parentId) : undefined;
+    }
+    return null;
+  }
+
   /** Iterable of top-level transactions (excludes children). */
   get topLevelTransactions(): Iterable<Transaction> {
     return this.topItemsById.values();
@@ -565,8 +591,14 @@ export class Transactions {
     const newItems: Transaction[] = [];
     for (const tx of other.topLevelTransactions) {
       const known = repeated.get(tx.id);
-      if (known === undefined) newItems.push(tx.clone());
-      else if (known && known !== tx.id) this.mergedIds.set(tx.id, known);
+      if (known === undefined) {
+        newItems.push(tx.clone());
+        continue;
+      }
+      if (!known) continue;
+      // One copy of the row is kept, with whatever the other export adds.
+      this.allItemsById.get(known)!.addDetails(tx);
+      if (known !== tx.id) this.mergedIds.set(tx.id, known);
     }
 
     const allParentChildNewItems = flattenTransactions(newItems);
@@ -594,14 +626,16 @@ export class Transactions {
    * than one such row on either side doesn't identify a row, and is ignored.
    *
    * @returns Row ID → the record that has it (`null` when several identical
-   *          ones do).
+   *          ones do, on either side).
    */
   repeatedRows(other: Transactions): Map<string, string | null> {
     const repeated = new Map<string, string | null>();
     for (const tx of other.topLevelTransactions) {
       const sameContent = this.uniqueContentHashes.get(tx.contentHash);
       if (sameContent) {
-        repeated.set(tx.id, sameContent.length === 1 ? sameContent[0]! : null);
+        const single =
+          sameContent.length === 1 && other.uniqueContentHashes.get(tx.contentHash)?.length === 1;
+        repeated.set(tx.id, single ? sameContent[0]! : null);
         continue;
       }
       const key = referenceKey(tx);
@@ -910,7 +944,9 @@ export class Transactions {
    * rule matches the same records whatever other rules exist.
    */
   filterTransactions(edit: TransactionEditData): Transaction[] {
-    const predicates = edit.scopeFilters.map(scopePredicate);
+    const predicates = edit.scopeFilters.map((scope) =>
+      scopePredicate(scope, (tx) => this.personOf(tx)),
+    );
     const result: Transaction[] = [];
     for (const tx of this.scopeCandidates(edit.scopeFilters)) {
       if (predicates.every((matches) => matches(tx))) result.push(tx);

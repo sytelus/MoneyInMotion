@@ -81,6 +81,7 @@ export interface TransactionFilters {
   min: string;
   max: string;
   merchant: string;
+  person: string;
   source: string;
   rule: string;
   statement: string;
@@ -97,6 +98,7 @@ export const emptyFilters: TransactionFilters = {
   min: '',
   max: '',
   merchant: '',
+  person: '',
   source: '',
   rule: '',
   statement: '',
@@ -200,6 +202,7 @@ export const useTransactionsStore = create<TransactionsState>((set, get) => ({
           transactionCategory(tx),
           tx.accountId,
           transactions.getAccountInfo(tx.accountId).title,
+          transactions.personOf(tx),
           tx.id,
           ...Object.values(tx.providerAttributes ?? {}),
         ]
@@ -385,6 +388,7 @@ export const useTransactionsStore = create<TransactionsState>((set, get) => ({
         (!filters.reason || String(tx.correctedTransactionReason) === filters.reason) &&
         (!filters.category || categoryOf(tx) === filters.category) &&
         (!filters.merchant || tx.displayEntityNameNormalized === filters.merchant) &&
+        (!filters.person || (transactions.personOf(tx) ?? 'none') === filters.person) &&
         (!filters.source || tx.importId === filters.source) &&
         (!filters.rule || tx.appliedEditIdsDescending?.includes(filters.rule)) &&
         (!filters.statement || statementOf.get(tx.id) === filters.statement) &&

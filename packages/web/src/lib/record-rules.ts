@@ -26,10 +26,14 @@ type QuickScope = ScopeType.TransactionId | ScopeType.EntityNameNormalized;
 const setFields = (values: EditedValues | null) =>
   Object.entries(values ?? {}).filter(([, value]) => value != null);
 
+/** The rule with other names or IDs in its first condition. */
 function withParameters(rule: TransactionEditData, parameters: string[]): TransactionEditData {
   return {
     ...rule,
-    scopeFilters: [createScopeFilter(rule.scopeFilters[0]!.type, parameters)],
+    scopeFilters: [
+      createScopeFilter(rule.scopeFilters[0]!.type, parameters),
+      ...rule.scopeFilters.slice(1),
+    ],
     auditInfo: {
       ...rule.auditInfo,
       updateDate: new Date().toISOString(),
@@ -38,13 +42,18 @@ function withParameters(rule: TransactionEditData, parameters: string[]): Transa
   };
 }
 
-/** Give `values` to records (by ID) or merchants (by normalized name), reusing a matching rule. */
+/**
+ * Give `values` to records (by ID) or merchants (by normalized name), reusing a
+ * matching rule. With `person`, only that person's records match.
+ */
 export function addQuickRule(
   transactions: Transactions,
   scope: QuickScope,
   parameters: readonly string[],
   values: EditedValues,
+  person: string | null = null,
 ): RuleChange[] {
+  const extra = person ? [createScopeFilter(ScopeType.Person, [person])] : [];
   let remaining = [...new Set(parameters)];
   const signature = JSON.stringify(setFields(values));
   const changes: RuleChange[] = [];
@@ -53,8 +62,9 @@ export function addQuickRule(
     const filter = rule.scopeFilters[0];
     if (
       rule.sourceId !== QUICK_RULE_SOURCE ||
-      rule.scopeFilters.length !== 1 ||
+      rule.scopeFilters.length !== 1 + extra.length ||
       filter!.type !== scope ||
+      rule.scopeFilters[1]?.contentHash !== extra[0]?.contentHash ||
       JSON.stringify(setFields(rule.values)) !== signature
     )
       continue;
@@ -75,7 +85,10 @@ export function addQuickRule(
       next: {
         id: createUUID(),
         auditInfo: createAuditInfo(QUICK_RULE_SOURCE),
-        scopeFilters: [createScopeFilter(scope, remaining.slice(start, start + MAX_PARAMETERS))],
+        scopeFilters: [
+          createScopeFilter(scope, remaining.slice(start, start + MAX_PARAMETERS)),
+          ...extra,
+        ],
         values,
         sourceId: QUICK_RULE_SOURCE,
       },

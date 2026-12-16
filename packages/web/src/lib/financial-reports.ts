@@ -12,6 +12,7 @@ import {
   type Transaction,
   type Transactions,
   parseDate,
+  personLabel,
   transactionReasonTitleLookup,
 } from '@moneyinmotion/core';
 import {
@@ -300,6 +301,18 @@ function transferPairs(transactions: Transactions, scope: ReportScope): Transfer
   );
 }
 
+/** Largest first, with what no statement attributes last; empty when nobody is named. */
+function spendingByPerson(transactions: Transactions, rows: readonly Transaction[]) {
+  const groups = groupRows(
+    rows,
+    (row) => transactions.personOf(row) ?? 'none',
+    (key) => (key === 'none' ? 'Not recorded' : personLabel(key)),
+  )
+    .filter((row) => row.spending > 0.004)
+    .sort((a, b) => Number(a.key === 'none') - Number(b.key === 'none') || b.spending - a.spending);
+  return groups.some((row) => row.key !== 'none') ? groups : [];
+}
+
 /** Compute each panel from one immutable filtered reporting population. */
 export function buildFinancialReport(transactions: Transactions, scope: ReportScope) {
   const dayOf = (row: Transaction) => countedDay(transactions, row);
@@ -334,6 +347,8 @@ export function buildFinancialReport(transactions: Transactions, scope: ReportSc
     merchants: groupRows(spendingRows, (row) => row.displayEntityNameNormalized)
       .filter((row) => row.spending > 0.004)
       .sort(bySpending),
+    /** Spending by cardholder or buyer; empty when the statements name at most one. */
+    people: spendingByPerson(transactions, spendingRows),
     incomeSources: groupRows(incomeRows, (row) => row.displayEntityNameNormalized).sort(descending),
     creditTypes: groupRows(
       activity.filter((row) => row.correctedAmount > 0),
@@ -427,6 +442,7 @@ export function financialReportCsv(report: FinancialReport): string {
     ),
     ...report.categories.map((item) => row('Spending category', item.label, item)),
     ...report.merchants.map((item) => row('Spending merchant', item.label, item)),
+    ...report.people.map((item) => row('Spending by person', item.label, item)),
     ...report.incomeSources.map((item) => row('Income source', item.label, item)),
     ...report.creditTypes.map((item) => row('Credit type', item.label, item)),
     ...report.accounts.map((item) => row('Source account activity', item.label, item)),

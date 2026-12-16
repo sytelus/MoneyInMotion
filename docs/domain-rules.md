@@ -50,6 +50,20 @@ name, the trimmed import value is retained.
 Exact-name rules and normalized-name rules are intentionally different. Do not
 silently normalize a scope that claims exact matching.
 
+**Shown name.** Some exports name the merchant separately from the statement
+text. `cleanMerchantName()` uses that name for display when both start with
+the same word and it has no phone number run into it; otherwise it may be a
+billing company or a city, and only the details panel shows it. Name
+conditions in rules always test the statement's own text.
+
+## People
+
+A record belongs to the cardholder or buyer its statement prints
+(`subAccountName`), or else to that of the order or payment it is under
+(`Transactions.personOf()`). Institutions write names differently, so a person
+is their first and last name, ignoring case, middle names, and suffixes
+(`personKey()`). Account numbers, single words, and gift cards are nobody.
+
 ## Account discovery and parsing
 
 - `Statements/<account>/AccountConfig.json` defines one top-level account.
@@ -79,6 +93,12 @@ To keep two real purchases apart:
 - a reference that occurs more than once with that amount in either file
   doesn't identify a row, and is ignored; and
 - rows within one file are never merged.
+
+The kept copy gains what the other one knows and it doesn't: cardholder or
+buyer, clean merchant name, statement category, phone, address, and provider
+attributes (`Transaction.addDetails()`). Nothing it already has is replaced,
+and amount, date, name, and type are never touched, so its identity and the
+rules about it stay the same.
 
 Rows without a reference whose text differs slightly are handled later, in the
 browser ([Duplicate rows](financial-reports.md#duplicate-rows)).

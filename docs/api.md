@@ -285,7 +285,8 @@ inventory totals. This endpoint has no user-supplied filesystem path parameter.
 
 Reads up to 50 `unrecognized` files and compares them with the imported ones.
 Saves nothing. Each has `path`, `error` (why it can't be read, or null),
-`rows`, `newRows`, and the `from`, `to`, `charges`, and `credits` of the new
+`rows`, `newRows`, `detailRows` (rows already imported that the file adds
+details to), and the `from`, `to`, `charges`, and `credits` of the new
 rows.
 
 ### `POST /api/import/folder`

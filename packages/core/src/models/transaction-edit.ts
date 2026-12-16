@@ -11,6 +11,7 @@
  */
 
 import type { AuditInfo } from './audit-info.js';
+import { personKey } from '../normalization/person.js';
 import { getMD5HashString } from '../utils/hash.js';
 
 // ---------------------------------------------------------------------------
@@ -43,6 +44,8 @@ export enum ScopeType {
   TransactionReason = 8,
   /** Match by amount range: min, max, and optional `isNegative`. */
   AmountRange = 9,
+  /** Match by who a record belongs to (cardholder or buyer): first and last name. */
+  Person = 10,
 }
 
 // ---------------------------------------------------------------------------
@@ -67,6 +70,7 @@ const scopeParameterRules: Readonly<
   [ScopeType.AccountId]: [1, Number.MAX_SAFE_INTEGER],
   [ScopeType.TransactionReason]: [1, Number.MAX_SAFE_INTEGER],
   [ScopeType.AmountRange]: [2, 3],
+  [ScopeType.Person]: [1, Number.MAX_SAFE_INTEGER],
 };
 
 /**
@@ -98,6 +102,9 @@ export function validateScopeFilter(type: ScopeType, params: readonly string[]):
     params.some((parameter) => !/^\d+$/.test(parameter) || !Number.isSafeInteger(Number(parameter)))
   ) {
     return 'Transaction-reason parameters must be non-negative integers.';
+  }
+  if (type === ScopeType.Person && params.some((parameter) => !personKey(parameter))) {
+    return 'A person needs a first and a last name.';
   }
   if (type === ScopeType.AmountRange) {
     const minimum = Number(params[0]);

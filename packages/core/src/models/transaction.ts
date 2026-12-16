@@ -59,7 +59,10 @@ export interface ImportedValues {
   providerCategoryName?: string | null;
   phoneNumber?: string | null;
   address?: string | null;
+  /** The cardholder or buyer, as the statement prints it. */
   subAccountName?: string | null;
+  /** A cleaner merchant name to show (`cleanMerchantName`); rules use `entityName`. */
+  merchantName?: string | null;
   accountNumber?: string | null;
   checkReference?: string | null;
   requiresParent?: boolean | null;
@@ -94,6 +97,7 @@ export interface TransactionData {
   providerCategoryName?: string | null;
   phoneNumber?: string | null;
   address?: string | null;
+  merchantName?: string | null;
   subAccountName?: string | null;
   accountNumber?: string | null;
   checkReference?: string | null;
@@ -108,6 +112,15 @@ export interface TransactionData {
   combinedToId?: string | null;
   relatedTransferId?: string | null;
 }
+
+/** Descriptive fields another export of the same row may add. */
+const DETAIL_FIELDS = [
+  'subAccountName',
+  'merchantName',
+  'providerCategoryName',
+  'phoneNumber',
+  'address',
+] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
@@ -357,6 +370,7 @@ export class Transaction {
       phoneNumber: importedValues.phoneNumber ?? null,
       address: importedValues.address ?? null,
       subAccountName: importedValues.subAccountName ?? null,
+      ...(importedValues.merchantName ? { merchantName: importedValues.merchantName } : {}),
       accountNumber: importedValues.accountNumber ?? null,
       checkReference: importedValues.checkReference ?? null,
       providerAttributes: importedValues.providerAttributes ?? null,
@@ -495,6 +509,9 @@ export class Transaction {
   }
   get address(): string | null | undefined {
     return this.data.address;
+  }
+  get merchantName(): string | null | undefined {
+    return this.data.merchantName;
   }
   get subAccountName(): string | null | undefined {
     return this.data.subAccountName;
@@ -795,13 +812,16 @@ export class Transaction {
 
   /**
    * The normalised entity name for display.
-   * Uses the corrected (edited) name if available, otherwise the
-   * original normalised name.
+   * Uses the corrected (edited) name if available, otherwise the cleaner
+   * merchant name when the statement has one, otherwise the normalised name.
    */
   get displayEntityNameNormalized(): string {
     if (this._cachedDisplayEntityNameNormalized === undefined) {
       this._cachedDisplayEntityNameNormalized =
-        this.correctedEntityName ?? this.data.entityNameNormalized ?? this.data.entityName;
+        this.correctedEntityName ??
+        this.data.merchantName ??
+        this.data.entityNameNormalized ??
+        this.data.entityName;
     }
     return this._cachedDisplayEntityNameNormalized!;
   }
@@ -1009,6 +1029,39 @@ export class Transaction {
 
     this.completeUpdate();
     other.completeUpdate();
+  }
+
+  // -----------------------------------------------------------------------
+  // Details from another export
+  // -----------------------------------------------------------------------
+
+  /**
+   * What another file says about this same row that this record doesn't have.
+   * Values already here are never replaced, and amount, date, name, and type
+   * are never touched, so identity and rules stay as they are.
+   */
+  missingDetails(other: Transaction): Partial<TransactionData> | null {
+    const missing: Partial<TransactionData> = {};
+    for (const field of DETAIL_FIELDS) {
+      const value = other.data[field];
+      if (!isNullOrWhitespace(value) && isNullOrWhitespace(this.data[field]))
+        missing[field] = value;
+    }
+    const own = this.data.providerAttributes ?? {};
+    const added = Object.entries(other.data.providerAttributes ?? {}).filter(
+      ([key, value]) => !isNullOrWhitespace(value) && isNullOrWhitespace(own[key]),
+    );
+    if (added.length) missing.providerAttributes = { ...own, ...Object.fromEntries(added) };
+    return Object.keys(missing).length ? missing : null;
+  }
+
+  /** Fill in {@link missingDetails}; returns whether there were any. */
+  addDetails(other: Transaction): boolean {
+    const missing = this.missingDetails(other);
+    if (!missing) return false;
+    Object.assign(this.data, missing);
+    this.invalidateCachedValues();
+    return true;
   }
 
   // -----------------------------------------------------------------------

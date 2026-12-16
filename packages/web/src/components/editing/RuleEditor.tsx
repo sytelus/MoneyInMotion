@@ -14,6 +14,7 @@ import { Button } from '../ui/button.js';
 import { Input } from '../ui/input.js';
 import { Textarea } from '../ui/textarea.js';
 import { Select } from '../ui/select.js';
+import { peopleOf } from '../../lib/people.js';
 import { Dialog, DialogContent, DialogFooter } from '../ui/dialog.js';
 import { RuleValuesEditor } from './RuleValuesEditor.js';
 import { editableRule, scopeNames } from '../../lib/rules.js';
@@ -61,6 +62,7 @@ export function RuleEditor({
       .map(([value, label]) => ({ value, label }))
       .sort((left, right) => left.label.localeCompare(right.label));
   }, [transactions, configuredAccounts.data]);
+  const people = peopleOf(transactions).list;
   const bulk = rules.length > 1;
   const [values, setValues] = useState<EditedValues>(
     initialValues ?? (bulk ? {} : (rules[0]?.values ?? {})),
@@ -285,6 +287,19 @@ export function RuleEditor({
                       </p>
                     )}
                   </div>
+                ) : s.type === ScopeType.Person && s.parameters.length <= 1 ? (
+                  <Select
+                    aria-label="Person condition"
+                    value={s.parameters[0] ?? ''}
+                    placeholder="Choose a person"
+                    options={[
+                      ...people.map(({ key, label }) => ({ value: key, label })),
+                      ...(s.parameters[0] && !people.some(({ key }) => key === s.parameters[0])
+                        ? [{ value: s.parameters[0], label: s.parameters[0] }]
+                        : []),
+                    ]}
+                    onChange={(e) => changeScope(index, { parameters: [e.target.value] })}
+                  />
                 ) : s.type === ScopeType.TransactionReason && s.parameters.length <= 1 ? (
                   <Select
                     aria-label="Transaction type condition"

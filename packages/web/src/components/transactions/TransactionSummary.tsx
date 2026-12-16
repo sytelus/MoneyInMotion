@@ -9,7 +9,7 @@ import React, { useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Link } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Flag } from 'lucide-react';
-import { NetAggregator, type Transaction } from '@moneyinmotion/core';
+import { NetAggregator, personLabel, type Transaction } from '@moneyinmotion/core';
 import { formatDate } from '../../lib/utils.js';
 import { transactionCategory } from '../../lib/transaction-explorer.js';
 import { AmountDisplay } from './AmountDisplay.js';
@@ -19,6 +19,7 @@ import { Button } from '../ui/button.js';
 import { TransactionProvenance } from './TransactionProvenance.js';
 import { CardStatementPanel } from './CardStatementPanel.js';
 import { LinkPanel } from './LinkPanel.js';
+import { StatementDetails } from './StatementDetails.js';
 import { transactionProvenance } from '../../lib/transaction-provenance.js';
 import { transactionsHref } from '../../lib/transaction-navigation.js';
 import { cashFlowContext } from '../../lib/financial-reports.js';
@@ -149,6 +150,9 @@ const SingleDetail: React.FC<{ transaction: Transaction }> = ({ transaction }) =
         <DetailRow label="Account">
           {transactions?.getAccountInfo(transaction.accountId).title || transaction.accountId}
         </DetailRow>
+        {transactions?.personOf(transaction) && (
+          <DetailRow label="Who">{personLabel(transactions.personOf(transaction)!)}</DetailRow>
+        )}
         <DetailRow label="Category">{transactionCategory(transaction)}</DetailRow>
         {transactions && (
           <DetailRow label="Counts as">
@@ -179,6 +183,7 @@ const SingleDetail: React.FC<{ transaction: Transaction }> = ({ transaction }) =
         </HelpHint>
       </div>
 
+      <StatementDetails transaction={transaction} />
       <RefundLinks transaction={transaction} />
       {transactions && (
         <LinkPanel key={transaction.id} transaction={transaction} transactions={transactions} />

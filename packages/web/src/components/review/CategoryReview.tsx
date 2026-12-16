@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ScopeType, editValue, type Transactions } from '@moneyinmotion/core';
+import { ScopeType, editValue, personLabel, type Transactions } from '@moneyinmotion/core';
 import { useLoadedSuggestions } from '../../api/review.js';
 import { addQuickRule } from '../../lib/record-rules.js';
 import {
@@ -20,6 +20,8 @@ import { SuggestionFile } from './SuggestionFile.js';
 import type { ReviewActions } from './useReviewActions.js';
 
 const PAGE_SIZE = 25;
+const rowLabel = (item: MerchantToCategorize) =>
+  item.person ? `${item.merchant}, ${personLabel(item.person)}` : item.merchant;
 
 /** Categorize a page of merchants at a time, starting from the suggested categories. */
 export function CategoryReview({
@@ -56,7 +58,7 @@ export function CategoryReview({
   );
   const current = Math.min(page, Math.max(0, Math.ceil(found.length / PAGE_SIZE) - 1));
   const shown = found.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map((item) => {
-    const edit = edits[item.merchant] ?? {};
+    const edit = edits[item.key] ?? {};
     const text = edit.text ?? item.suggestion?.path.join(' / ') ?? '';
     return { item, text, checked: edit.checked ?? text.trim() !== '' };
   });
@@ -69,7 +71,7 @@ export function CategoryReview({
     }));
   const leave = (item: MerchantToCategorize) =>
     actions.apply(
-      item.mixed
+      item.mixed || item.person
         ? acceptAsIs(transactions, item.ids)
         : addQuickRule(transactions, ScopeType.EntityNameNormalized, [item.merchant], {
             reviewed: editValue(true),
@@ -115,13 +117,13 @@ export function CategoryReview({
           </thead>
           <tbody>
             {shown.map(({ item, text, checked }) => (
-              <tr key={item.merchant}>
+              <tr key={item.key}>
                 <td>
                   <input
                     type="checkbox"
-                    aria-label={`Include ${item.merchant}`}
+                    aria-label={`Include ${rowLabel(item)}`}
                     checked={checked}
-                    onChange={(event) => update(item.merchant, { checked: event.target.checked })}
+                    onChange={(event) => update(item.key, { checked: event.target.checked })}
                   />
                 </td>
                 <td>
@@ -134,17 +136,18 @@ export function CategoryReview({
                   <span className="block text-xs text-muted-foreground">
                     {countLabel(item.ids.length, 'record')}
                     {item.mixed && ' without a category; the others keep theirs'}
+                    {item.person && ` of ${personLabel(item.person)}`}
                   </span>
                 </td>
                 <td className="text-right tabular-nums">{formatCurrency(item.spending)}</td>
                 <td className="min-w-64">
                   <Input
-                    aria-label={`Category for ${item.merchant}`}
+                    aria-label={`Category for ${rowLabel(item)}`}
                     list="review-categories"
                     placeholder="Type or pick a category"
                     value={text}
                     onChange={(event) =>
-                      update(item.merchant, {
+                      update(item.key, {
                         text: event.target.value,
                         checked: event.target.value.trim() !== '',
                       })
@@ -161,7 +164,7 @@ export function CategoryReview({
                     size="sm"
                     variant="ghost"
                     disabled={actions.pending}
-                    aria-label={`Leave ${item.merchant} uncategorized`}
+                    aria-label={`Leave ${rowLabel(item)} uncategorized`}
                     onClick={() => leave(item)}
                   >
                     Leave

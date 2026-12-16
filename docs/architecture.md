@@ -44,7 +44,7 @@ packages/core/src/          no Node, React, or filesystem (ESLint enforces the i
   models/                   Transaction, Transactions graph (including transfer matching), edits and scopes, account and import info
   matching/                 order lines (Amazon, Etsy) to the card charges they explain
   aggregation/              grouping and totals for the transaction explorer
-  normalization/            merchant-name cleanup
+  normalization/            merchant names and people's names
   utils/                    dates, hashing (MD5 IDs), strings, collections
 packages/server/src/
   index.ts, app.ts          startup (restore recovery, config, listen); every router is mounted in app.ts
@@ -83,6 +83,7 @@ rules.ts, rule-effects.ts   rule fields and labels; which rules changed which re
 rule-diagnostics.ts         Rule Studio's health checks and fixes
 review-suggestions.ts       suggested answers for the Review page
 category-suggestions.ts     category suggestions from your own choices and a word list
+people.ts                   who records belong to; categories that are personal
 record-rules.ts             one-click decisions as rules, and undoing them
 links.ts                    linking orders and transfers by hand
 statement-coverage.ts       which statements are missing

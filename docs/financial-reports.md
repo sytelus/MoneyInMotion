@@ -213,6 +213,11 @@ income by payer. Every figure links to the transaction list with the same
 population (`flow=income|spending|undecided|investment|cashflow`), and a
 spending drill-down by category uses the same inherited refund category.
 
+**Who spent it** groups spending by [person](domain-rules.md#people), with what
+no statement attributes to anyone as "Not recorded" (`person=none`). The panel
+appears when the period has at least one named person. Orders count for the
+buyer, not for whoever the item was for.
+
 **Recorded credits and debits.** The older measures remain available in the
 export, the account table, and the transaction filters
 (`flow=credits|debits|activity`). They cover everything except transfers and
@@ -311,6 +316,14 @@ evidence, and compare with the category you gave it; when written, 92% of
 same-merchant, 100% of shared-word (12 cases), and 80% of word-list
 suggestions gave the right category or a broader one.
 
+**Personal categories** (`lib/people.ts`). Some category endings stand for a
+person ("Eating Out / Sam"). An ending belongs to someone when it closes at
+least two different categories and either is their first name or is used on at
+least 5 records that say who, 90% of them theirs; so "Mom" can be learned. A
+suggestion then uses the person's own version of the category when there is
+one, and never somebody else's. Such merchants get a row per person, saved
+with a person condition so that future imports follow.
+
 ## Transfers and linked accounts
 
 Transfer interactions use only existing `relatedTransferId` relationships; this
@@ -358,6 +371,7 @@ aggregate CSV. Printing is not a second calculation implementation.
 | `lib/duplicates.ts`                              | Duplicate rows across overlapping files.                                                         |
 | `lib/statement-checks.ts`                        | The rule change that marks a statement as checked or undoes it.                                  |
 | `lib/review-suggestions.ts`                      | Suggested answers for the Review page.                                                           |
+| `lib/people.ts`                                  | Who records belong to, and which categories are personal.                                        |
 | `lib/category-suggestions.ts`                    | Category suggestions from your own choices and a word list.                                      |
 | `lib/statement-coverage.ts`                      | Which statements are missing, by account.                                                        |
 | `pages/ReportsPage.tsx`                          | API loading/empty/error states, date/account scope, overview composition, export/print actions.  |

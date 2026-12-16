@@ -55,6 +55,7 @@ interface Row {
   file?: string;
   order?: string;
   attributes?: Record<string, string>;
+  who?: string;
 }
 
 /** A saved snapshot, as the website loads it: matched, with the given categories. */
@@ -74,6 +75,7 @@ function snapshot(rows: Row[]) {
       lineItemType: row.name.startsWith('Item') ? 1 : 0,
       parentChildMatchFilter: row.order,
       providerAttributes: row.attributes,
+      subAccountName: row.who,
     });
     txns.addNew(tx, info, { id: file, portableAddress: file, contentHash: file }, true);
     if (row.category)
@@ -389,5 +391,74 @@ describe('backup reminder', () => {
     expect(due('2024-05-01', '2024-04-01')).toBeUndefined();
     expect(due('2024-06-20', '2024-06-25')).toBeUndefined();
     expect(due(null, null)).toBeUndefined();
+  });
+});
+
+describe('people', () => {
+  const eatingOut = ['Food', 'Eating Out'];
+  const rows: Row[] = [
+    // "Mum" ends categories of two kinds, always on Ann's records.
+    ...['Books', 'Coat', 'Boots', 'Hat', 'Scarf'].map((name, index) => ({
+      date: `2024-01-0${index + 1}`,
+      amount: -5,
+      name,
+      who: 'ANN M REED',
+      category: [index ? 'Clothing' : 'Learning', 'Mum'],
+    })),
+    {
+      date: '2024-01-08',
+      amount: -9,
+      name: 'Lunch',
+      who: 'Ann Reed',
+      category: [...eatingOut, 'Mum'],
+    },
+    {
+      date: '2024-01-09',
+      amount: -9,
+      name: 'Cafe Uno',
+      who: 'Sam Reed',
+      category: [...eatingOut, 'Sam'],
+    },
+    { date: '2024-01-10', amount: -9, name: 'Tape', who: 'Sam Reed', category: ['Music', 'Sam'] },
+    { date: '2024-01-11', amount: -9, name: 'Any Grill', category: eatingOut },
+    { date: '2024-02-01', amount: -10, name: 'Cafe Uno Downtown', who: 'ANN REED' },
+    { date: '2024-02-02', amount: -11, name: 'Cafe Uno Downtown', who: 'SAM J REED' },
+    { date: '2024-02-03', amount: -12, name: 'Cafe Uno Downtown' },
+    { date: '2024-02-04', amount: -13, name: 'Cafe Uno Downtown', who: 'Lee Park' },
+  ];
+
+  it('suggests each person’s own category and saves it for that person only', () => {
+    const before = snapshot(rows);
+    const merchants = merchantsToCategorize(before);
+    expect(
+      merchants.map((item) => [item.person, item.spending, item.suggestion?.path.join(' / ')]),
+    ).toEqual(
+      [
+        ['lee park', 13, 'Food / Eating Out'],
+        ['ann reed', 10, 'Food / Eating Out / Mum'],
+        // Sam's, and the one nobody is named on, follow the same merchant as before.
+        [null, 23, 'Food / Eating Out / Sam'],
+      ].sort((a, b) => Number(b[1]) - Number(a[1])),
+    );
+
+    const changes = categorizeChanges(
+      before,
+      merchants.map((merchant) => ({ merchant, path: merchant.suggestion!.path })),
+    );
+    const after = saved(before, changes);
+    const categories = [...after.topLevelTransactions]
+      .filter((tx) => tx.entityName === 'Cafe Uno Downtown')
+      .map((tx) => tx.categoryPath.at(-1));
+    expect(categories).toEqual(['Mum', 'Sam', 'Sam', 'Eating Out']);
+  });
+
+  it('reports spending by person, across spellings of a name', () => {
+    const report = buildFinancialReport(snapshot(rows), { from: '', to: '', account: '' });
+    expect(report.people.map((row) => [row.label, row.spending])).toEqual([
+      ['Ann Reed', 44],
+      ['Sam Reed', 29],
+      ['Lee Park', 13],
+      ['Not recorded', 21],
+    ]);
   });
 });

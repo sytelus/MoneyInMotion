@@ -55,6 +55,8 @@ export interface StatementTrial {
   error: string | null;
   rows: number;
   newRows: number;
+  /** Rows already imported that this file adds something to: cardholder, merchant, phone… */
+  detailRows: number;
   from: string | null;
   to: string | null;
   charges: number;
@@ -288,6 +290,7 @@ export class TransactionCache {
         error: null,
         rows: 0,
         newRows: 0,
+        detailRows: 0,
         from: null,
         to: null,
         charges: 0,
@@ -300,7 +303,9 @@ export class TransactionCache {
         const repeated = txns.repeatedRows(file);
         for (const tx of file.topLevelTransactions) {
           trial.rows++;
-          if (repeated.has(tx.id)) continue;
+          const known = repeated.get(tx.id);
+          if (known && txns.getTransaction(known)!.missingDetails(tx)) trial.detailRows++;
+          if (known !== undefined) continue;
           const day = tx.transactionDate.slice(0, 10);
           trial.newRows++;
           if (!trial.from || day < trial.from) trial.from = day;

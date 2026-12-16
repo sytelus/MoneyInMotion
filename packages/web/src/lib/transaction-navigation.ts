@@ -12,6 +12,8 @@ export interface TransactionScope {
   review?: string;
   search?: string;
   merchant?: string;
+  /** Cardholder or buyer: a person key, or `none` when no statement says. */
+  person?: string;
   min?: string;
   max?: string;
   source?: string;
@@ -43,6 +45,7 @@ const textKeys = [
   'reason',
   'search',
   'merchant',
+  'person',
   'source',
   'rule',
   'statement',

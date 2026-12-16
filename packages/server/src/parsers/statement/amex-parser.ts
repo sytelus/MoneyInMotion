@@ -18,7 +18,7 @@
  */
 
 import Papa from 'papaparse';
-import type { ImportedValues } from '@moneyinmotion/core';
+import { cleanMerchantName, type ImportedValues } from '@moneyinmotion/core';
 import type { ParsedRow } from '../file-format/types.js';
 import { StatementParserBase } from './statement-parser-base.js';
 
@@ -43,6 +43,14 @@ const HEADER_NAMES: Record<string, string> = {
   'account #': 'account number',
 };
 
+/** Keep the lines of a multi-line cell, without Amex's padding. */
+const detailText = (value: string) =>
+  value
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+
 /** "12.34" (a charge in the detailed layouts) → "-12.34", and the reverse. */
 const negated = (amount: string) =>
   amount.trim().startsWith('-') ? amount.trim().slice(1) : `-${amount.trim()}`;
@@ -64,7 +72,7 @@ function detailedRow(columns: readonly string[]): ParsedRow {
     description: columns[2]!,
   };
   for (const [name, index] of DETAILED_COLUMNS) {
-    const value = columns.at(index)!.replace(/\s+/g, ' ').trim();
+    const value = detailText(columns.at(index)!);
     if (value) row[name] = value;
   }
   return row;
@@ -77,10 +85,14 @@ function headerRow(header: readonly string[], columns: readonly string[]): Parse
     const value = columns[index] ?? '';
     if (name === 'amount') row[name] = negated(value);
     else if (name === 'amex reference') row[name] = referenceText(value);
-    else if (value.trim()) row[name] = value.replace(/\s*\n\s*/g, ' ').trim();
+    else if (value.trim()) row[name] = detailText(value);
   });
   return row;
 }
+
+/** A phone number standing on its own line of the details. */
+const phoneIn = (details: string | undefined) =>
+  details?.split('\n').find((line) => /^\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}$/.test(line)) ?? null;
 
 export class AmexParser extends StatementParserBase {
   private parsedRows: ParsedRow[];
@@ -158,10 +170,14 @@ export class AmexParser extends StatementParserBase {
     const otherInfo = importedValues.providerAttributes?.['other info'] ?? null;
     const { phoneNumber, categoryName } = extractOtherInfo(otherInfo);
 
-    importedValues.phoneNumber = phoneNumber;
+    const attributes = importedValues.providerAttributes ?? {};
+    importedValues.phoneNumber = phoneNumber ?? phoneIn(attributes['extended details']);
     importedValues.providerCategoryName =
       categoryName ?? importedValues.providerCategoryName ?? null;
-    importedValues.subAccountName = importedValues.providerAttributes?.['card member'];
+    importedValues.merchantName = cleanMerchantName(
+      attributes['merchant'],
+      importedValues.entityName,
+    );
     importedValues.address = null; // ExtractAddress returns null in C#
     importedValues.instituteReference = extractReferenceNumber(
       importedValues.providerAttributes?.['amex reference'] ?? null,

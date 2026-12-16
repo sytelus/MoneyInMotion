@@ -22,6 +22,7 @@ import {
 } from './category-suggestions.js';
 import { cashFlowContext, reviewTests } from './financial-reports.js';
 import { ChargeFinder, daysApart, isOrder, type LinkCandidate } from './links.js';
+import { peopleOf } from './people.js';
 import { addQuickRule } from './record-rules.js';
 import { reportingTransactions } from './transaction-explorer.js';
 import { formatCurrency, formatDate } from './utils.js';
@@ -37,8 +38,11 @@ export function acceptAsIs(transactions: Transactions, ids: readonly string[]): 
 // Categories
 
 export interface MerchantToCategorize {
+  key: string;
   /** Imported normalized name: what the rule matches. */
   merchant: string;
+  /** Set when this person's records of the merchant belong in a category of their own. */
+  person: string | null;
   /** Uncategorized records of this merchant. */
   ids: string[];
   /** Their net spending, in dollars. */
@@ -59,23 +63,42 @@ export function merchantsToCategorize(
   const fromFile = new Map(loaded.map((item) => [item.merchant.toLowerCase(), item]));
   const { uncategorized } = reviewTests(transactions);
   const suggester = categorySuggesterOf(transactions);
+  const people = peopleOf(transactions);
   const categorized = new Set<string>();
   for (const tx of transactions.allParentChildTransactions)
     if (tx.categoryPath.length) categorized.add(merchantName(tx).toLowerCase());
   const merchants = new Map<string, MerchantToCategorize>();
   for (const tx of reportingTransactions(transactions)) {
     if (!uncategorized(tx)) continue;
-    const key = merchantName(tx).toLowerCase();
+    const name = merchantName(tx).toLowerCase();
+    const person = tx.requiresParent ? null : transactions.personOf(tx);
+    // An order's items are products; their names say nothing about a merchant.
+    let suggestion =
+      fromFile.get(name) ??
+      (tx.requiresParent
+        ? null
+        : (suggester.suggest(merchantName(tx)) ??
+          (tx.merchantName ? suggester.suggest(tx.merchantName) : null)));
+    let owner: string | null = null;
+    if (suggestion && person) {
+      const path = people.categoryFor(suggestion.path, person);
+      if (path.join(' / ') !== suggestion.path.join(' / ')) {
+        owner = person;
+        const reason = [suggestion.reason, `these are ${people.label(person)}’s`];
+        suggestion = { path, reason: reason.filter(Boolean).join('; ') };
+      }
+    }
+    const key = owner ? `${name}\u0001${owner}` : name;
     let merchant = merchants.get(key);
     if (!merchant) {
       merchant = {
+        key,
         merchant: merchantName(tx),
+        person: owner,
         ids: [],
         spending: 0,
-        mixed: categorized.has(key),
-        // An order's items are products; their names say nothing about a merchant.
-        suggestion:
-          fromFile.get(key) ?? (tx.requiresParent ? null : suggester.suggest(merchantName(tx))),
+        mixed: categorized.has(name),
+        suggestion,
       };
       merchants.set(key, merchant);
     }
@@ -99,18 +122,26 @@ export function categorizeChanges(
   transactions: Transactions,
   choices: ReadonlyArray<{ merchant: MerchantToCategorize; path: string[] }>,
 ): RuleChange[] {
-  const byCategory = new Map<string, { path: string[]; names: string[]; ids: string[] }>();
-  for (const { merchant, path } of choices) {
-    const key = path.join(' / ');
-    const group = byCategory.get(key) ?? { path, names: [], ids: [] };
+  const byCategory = new Map<
+    string,
+    { path: string[]; person: string | null; names: string[]; ids: string[] }
+  >();
+  // A later rule wins, so a person's own category comes after the merchant's.
+  const ordered = [...choices].sort(
+    (a, b) => Number(a.merchant.person != null) - Number(b.merchant.person != null),
+  );
+  for (const { merchant, path } of ordered) {
+    const { person } = merchant;
+    const key = `${path.join(' / ')}\u0001${person ?? ''}`;
+    const group = byCategory.get(key) ?? { path, person, names: [], ids: [] };
     if (merchant.mixed) group.ids.push(...merchant.ids);
     else group.names.push(merchant.merchant);
     byCategory.set(key, group);
   }
-  return [...byCategory.values()].flatMap(({ path, names, ids }) => {
+  return [...byCategory.values()].flatMap(({ path, person, names, ids }) => {
     const values = { categoryPath: editValue(path) };
     return [
-      ...addQuickRule(transactions, ScopeType.EntityNameNormalized, names, values),
+      ...addQuickRule(transactions, ScopeType.EntityNameNormalized, names, values, person),
       ...addQuickRule(transactions, ScopeType.TransactionId, ids, values),
     ];
   });

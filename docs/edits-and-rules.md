@@ -10,7 +10,8 @@ transaction IDs. Accepted changes save immediately, and previews save nothing.
 - **Conditions** (all must match; several values inside one condition are
   alternatives): all or no transactions, exact transaction IDs, imported
   merchant name, normalized name, any or all name words, account IDs,
-  transaction types, and an amount range. An amount range has non-negative
+  transaction types, who a record belongs to
+  ([people](domain-rules.md#people)), and an amount range. An amount range has non-negative
   bounds and tests the imported amount; it matches outgoing amounts when it
   says so, and incoming amounts otherwise.
 - **Changes** to any of: amount, date, type (reason), merchant name,

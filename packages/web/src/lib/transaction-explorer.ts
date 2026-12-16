@@ -2,6 +2,7 @@ import {
   isIncoming,
   parseDate,
   isInterAccount,
+  personLabel,
   type Transaction,
   type Transactions,
   transactionReasonPluralTitleLookup,
@@ -117,6 +118,11 @@ export function flattenExplorer(groups: ExplorerGroup[], expanded: Set<string>):
 }
 
 /** Quote cells and neutralize spreadsheet formula injection in user/source text. */
+function whoLabel(collection: Transactions | undefined, tx: Transaction): string {
+  const person = collection?.personOf(tx);
+  return person ? personLabel(person) : '';
+}
+
 export function transactionsCsv(
   transactions: Transaction[],
   options?: {
@@ -142,7 +148,7 @@ export function transactionsCsv(
       'Note',
       'Marked for review',
       'Transaction ID',
-      ...(options ? ['Export basis', 'Transaction type'] : []),
+      ...(options ? ['Export basis', 'Transaction type', 'Who'] : []),
       ...(options?.provenance
         ? [
             'Source file',
@@ -173,6 +179,7 @@ export function transactionsCsv(
               options.basis === 'records' ? 'Source records (not additive)' : 'Reporting items',
               transactionReasonTitleLookup[String(t.correctedTransactionReason)] ??
                 String(t.correctedTransactionReason),
+              whoLabel(options.collection, t),
             ]
           : []),
         ...(options?.provenance

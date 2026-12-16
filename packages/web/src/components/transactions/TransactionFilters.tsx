@@ -1,11 +1,12 @@
 import React from 'react';
-import { transactionReasonTitleLookup } from '@moneyinmotion/core';
+import { personLabel, transactionReasonTitleLookup } from '@moneyinmotion/core';
 import { Search, SlidersHorizontal } from 'lucide-react';
 import { useTransactionsStore, emptyFilters } from '../../store/transactions-store.js';
 import { Input } from '../ui/input.js';
 import { Select } from '../ui/select.js';
 import { Button } from '../ui/button.js';
 import { transactionCategory } from '../../lib/transaction-explorer.js';
+import { peopleOf } from '../../lib/people.js';
 import { ruleChangesLabel } from '../../lib/rules.js';
 
 const FLOW_OPTIONS = [
@@ -50,6 +51,7 @@ export function TransactionFilters() {
         .sort((a, b) => a.label.localeCompare(b.label)),
     [reporting],
   );
+  const people = transactions ? peopleOf(transactions).list : [];
   const active = Object.values(filters).filter(Boolean).length;
   const matchedRuleLabel = React.useMemo(() => {
     if (!filters.rule || !transactions) return '';
@@ -83,6 +85,7 @@ export function TransactionFilters() {
     source: `Source file: ${sourceLabel}`,
     rule: matchedRuleLabel,
     merchant: `Merchant: ${filters.merchant}`,
+    person: `Who: ${filters.person === 'none' ? 'not recorded' : personLabel(filters.person)}`,
     flow: `Activity: ${FLOW_OPTIONS.find((option) => option.value === filters.flow)?.label ?? filters.flow}`,
     account: `Account: ${accounts.find((account) => account.value === filters.account)?.label ?? filters.account}`,
     category: `Category: ${filters.category}`,
@@ -159,6 +162,21 @@ export function TransactionFilters() {
               onChange={(e) => setFilters({ category: e.target.value })}
             />
           </label>
+          {people.length > 0 && (
+            <label className="text-xs font-medium">
+              Who (cardholder or buyer)
+              <Select
+                className="mt-1"
+                value={filters.person}
+                options={[
+                  { value: '', label: 'Everyone' },
+                  ...people.map(({ key, label }) => ({ value: key, label })),
+                  { value: 'none', label: 'Not recorded' },
+                ]}
+                onChange={(e) => setFilters({ person: e.target.value })}
+              />
+            </label>
+          )}
           <label className="text-xs font-medium">
             Review status
             <Select

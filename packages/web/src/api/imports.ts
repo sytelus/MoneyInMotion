@@ -68,6 +68,8 @@ export interface SkippedFile {
   error: string | null;
   rows: number;
   newRows: number;
+  /** Rows already imported that this file adds a cardholder, merchant, phone… to. */
+  detailRows: number;
   from: string | null;
   to: string | null;
   charges: number;

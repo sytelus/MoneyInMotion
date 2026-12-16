@@ -198,6 +198,11 @@ export abstract class StatementParserBase {
         return StatementColumnType.Amount;
       case 'account':
         return StatementColumnType.AccountNumber;
+      case 'card member':
+      case 'cardmember':
+      case 'cardholder':
+      case 'cardholder name':
+        return StatementColumnType.SubAccountName;
       case 'chkref':
         return StatementColumnType.CheckReference;
       case 'category':

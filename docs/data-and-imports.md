@@ -190,6 +190,11 @@ purchase reads the same from each:
   is written from the known column names and hasn't been tried on a real file yet, so
   check the amounts after the first import.
 
+Besides the amounts, the detailed and current layouts give the cardholder,
+merchant, address, phone, and notes such as a flight's route. Any CSV can name
+the person in a "Card Member", "Cardmember", "Cardholder", or "Cardholder
+Name" column.
+
 The generic parser reads these headers, ignoring case: `date`, `trans date`
 or `transaction date`; `post date`; `description`, `title` or `payee`;
 `amount`; `debit` (negated) and `credit`; `type`; `reference`; `category`;
@@ -251,7 +256,9 @@ each unrecognized file, without saving anything, and says how many of its rows
 aren't in the history yet, with their dates and sums, or why it can't be read.
 **Import this file** adds the file's exact name to the account's filters and
 rebuilds; the file is neither changed nor renamed, and a failed rebuild
-restores the settings. Files whose rows are all imported already are listed
+restores the settings. A file without new rows is still offered when it adds
+[details](domain-rules.md#the-same-row-in-two-files) to rows already imported.
+Files that add nothing are listed
 separately, and the Review page mentions only files with new rows.
 
 First-import times and past rebuild outcomes were never recorded, and the UI

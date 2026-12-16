@@ -5,3 +5,5 @@
  */
 
 export { normalize } from './entity-name-normalizer.js';
+export { cleanMerchantName } from './merchant-name.js';
+export { personKey, personLabel } from './person.js';

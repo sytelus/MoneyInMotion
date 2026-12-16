@@ -435,7 +435,9 @@ function FinancialOverview({ transactions }: { transactions: Transactions }) {
             <ActivityChart months={report.months} days={report.days} scope={scope} />
             <ReviewQueue report={report} />
           </div>
-          <div className="grid items-start gap-5 lg:grid-cols-3">
+          <div
+            className={`grid items-start gap-5 ${report.people.length ? 'lg:grid-cols-2' : 'lg:grid-cols-3'}`}
+          >
             <BreakdownPanel
               title="Where the money goes"
               description="Spending by category, net of refunds. An uncategorized refund counts against the category of the purchase it reverses."
@@ -488,6 +490,19 @@ function FinancialOverview({ transactions }: { transactions: Transactions }) {
                 transactionsHref({ ...scope, merchant: row.key, flow: 'income', view: 'list' })
               }
             />
+            {report.people.length > 0 && (
+              <BreakdownPanel
+                title="Who spent it"
+                description="Spending by the cardholder or buyer on the statement, net of refunds. Many banks don’t say, so part of it is not recorded."
+                rows={report.people}
+                measure="spending"
+                of="spending"
+                color="bg-sky-600"
+                href={(row) =>
+                  transactionsHref({ ...scope, person: row.key, flow: 'spending', view: 'list' })
+                }
+              />
+            )}
           </div>
           <AccountActivity report={report} transactions={transactions} />
         </>
