@@ -16,7 +16,6 @@ const CONTENT_TYPES: Record<string, ContentType> = {
   '.CSV': ContentType.Csv,
   '.JSON': ContentType.Json,
   '.IIF': ContentType.QuickBooksIif,
-  '': ContentType.None,
 };
 
 export interface FileLocationOptions {
@@ -27,7 +26,7 @@ export interface FileLocationOptions {
 export class FileLocation {
   readonly address: string;
   readonly portableAddress: string;
-  /** Null for an extension no parser reads; the rebuild reports that file. */
+  /** Null when the name doesn't say; the contents are then recognized (`detectContentType`). */
   readonly contentType: ContentType | null;
   readonly accountConfig: AccountConfig | null;
   readonly importInfo: ImportInfo | null;

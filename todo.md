@@ -17,11 +17,6 @@ a schedule. Add items when real use shows a need.
 
 - [ ] Extend the Playwright journey (`e2e/`) to Rule Studio, the Review page,
       restore, and account removal/reconfiguration.
-- [ ] **Amex's detailed CSV layout** (16 columns, weekday after the date,
-      cardmember and merchant address). The Amex folder holds files in it that
-      aren't imported; one covers December 2011 to January 2014, when lines
-      are otherwise missing. Check overlaps with the simpler files for rows
-      that would count twice.
 - [ ] Explain why an order or transfer was linked automatically.
 - [ ] Let the user delete old batches from Import history. Never delete
       them automatically: putting statements back relies on them.

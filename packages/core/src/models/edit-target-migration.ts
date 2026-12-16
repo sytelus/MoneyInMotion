@@ -126,6 +126,11 @@ export function migrateEditTargets(
   /** The ID to use for a saved reference, counting what moved and what is missing. */
   const migrateId = (targetId: string): string => {
     if (rebuilt.getTransaction(targetId) != null) return targetId;
+    const merged = rebuilt.mergedInto(targetId);
+    if (merged != null) {
+      migratedTargetCount += 1;
+      return merged;
+    }
     const previousTransaction = previous.getTransaction(targetId);
     const equivalent =
       previousTransaction == null ? undefined : uniqueEquivalent(previousTransaction);

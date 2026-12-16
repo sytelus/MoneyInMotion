@@ -281,6 +281,13 @@ invalid top-level account configuration returns 422. Traversal stops at 20,000
 entries or 40 levels and reports truncation. Partial counts are not complete
 inventory totals. This endpoint has no user-supplied filesystem path parameter.
 
+### `GET /api/import/files/skipped`
+
+Reads up to 50 `unrecognized` files and compares them with the imported ones.
+Saves nothing. Each has `path`, `error` (why it can't be read, or null),
+`rows`, `newRows`, and the `from`, `to`, `charges`, and `credits` of the new
+rows.
+
 ### `POST /api/import/folder`
 
 Multipart fields:
@@ -362,13 +369,14 @@ statements are taken out.
 
 ### Taking statements out and putting them back
 
-| Endpoint                                     | Request                    | Effect                                    |
-| -------------------------------------------- | -------------------------- | ----------------------------------------- |
-| `POST /api/import/history/:batchId/undo`     | None                       | Takes out the statements the batch stored |
-| `POST /api/import/history/:batchId/put-back` | None                       | Puts them back                            |
-| `POST /api/import/files/remove`              | `{ "path": "Amex/a.csv" }` | Takes out one stored file, adding a batch |
+| Endpoint                                     | Request                    | Effect                                                                                         |
+| -------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `POST /api/import/history/:batchId/undo`     | None                       | Takes out the statements the batch stored                                                      |
+| `POST /api/import/history/:batchId/put-back` | None                       | Puts them back                                                                                 |
+| `POST /api/import/files/include`             | `{ "path": "Amex/a.old" }` | Imports a skipped file: adds its name to the account's filters. Returns `filter` and `rebuild` |
+| `POST /api/import/files/remove`              | `{ "path": "Amex/a.csv" }` | Takes out one stored file, adding a batch                                                      |
 
-Each rebuilds and returns `batchId`, `changed` (paths below `Statements/`),
+Each rebuilds. Except for `include`, each returns `batchId`, `changed` (paths below `Statements/`),
 `kept` (`{ path, reason }`), and the `rebuild` object above
 ([rules](data-and-imports.md#uploading-a-folder)). When `rebuild.committed` is
 false, nothing was changed and `changed` is empty. An unknown batch or missing

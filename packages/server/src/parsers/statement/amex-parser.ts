@@ -1,10 +1,18 @@
 /**
  * American Express statement parser, ported from C# AmexParser.
  *
- * Amex CSV files have no header row -- the parser uses a fixed column
- * layout: [transaction date, amex reference, amount, description, other info].
- * Additional attributes (phone, category, reference number) are extracted
- * from the "other info" and "amex reference" columns.
+ * Amex has offered three CSV layouts, told apart row by row:
+ *
+ * - **Simple:** no header; date, "Reference: …", amount, description, other
+ *   info. Charges are negative.
+ * - **Detailed:** no header; 16 or 17 columns with the weekday after the date,
+ *   cardmember, extended details, merchant and address. Charges are positive.
+ * - **With a header** (current exports): "Date", "Description", "Amount", and
+ *   optionally "Reference", "Category", "Card Member"… Charges are positive.
+ *
+ * All become the same named columns, so a purchase reads the same whichever
+ * export it came from. Phone, category, and reference number are taken from
+ * the "other info" and "amex reference" columns.
  *
  * @module
  */
@@ -17,6 +25,63 @@ import { StatementParserBase } from './statement-parser-base.js';
 /** Fixed Amex column layout (no header row in the CSV). */
 const AMEX_COLUMNS = ['transaction date', 'amex reference', 'amount', 'description', 'other info'];
 
+/** Columns of the detailed layout: from the start, and (negative) from the end. */
+const DETAILED_WIDTHS = [16, 17];
+const DETAILED_COLUMNS: Array<[name: string, index: number]> = [
+  ['card member', 3],
+  ['account number', 4],
+  ['extended details', -7],
+  ['merchant', -6],
+  ['merchant address', -5],
+  ['merchant region', -4],
+];
+
+/** Headers of current exports whose meaning matches a simple column. */
+const HEADER_NAMES: Record<string, string> = {
+  date: 'transaction date',
+  reference: 'amex reference',
+  'account #': 'account number',
+};
+
+/** "12.34" (a charge in the detailed layouts) → "-12.34", and the reverse. */
+const negated = (amount: string) =>
+  amount.trim().startsWith('-') ? amount.trim().slice(1) : `-${amount.trim()}`;
+/** `'320140160072036507'` → `Reference: 320140160072036507`, as in the simple layout. */
+const referenceText = (value: string) => `Reference: ${value.trim().replace(/^'|'$/g, '')}`;
+
+/** The date and weekday, amount, and reference must be where the layout has them. */
+const isDetailedRow = (columns: readonly string[]) =>
+  DETAILED_WIDTHS.includes(columns.length) &&
+  /^\d{2}\/\d{2}\/\d{4}\s+[a-z]{3}$/i.test(columns[0]!.trim()) &&
+  /^-?[\d,]+\.\d{2}$/.test(columns[7]!.trim()) &&
+  /^'?\w{8,}'?$/.test(columns.at(-3)!.trim());
+
+function detailedRow(columns: readonly string[]): ParsedRow {
+  const row: ParsedRow = {
+    'transaction date': columns[0]!.trim().split(/\s+/)[0]!,
+    'amex reference': referenceText(columns.at(-3)!),
+    amount: negated(columns[7]!),
+    description: columns[2]!,
+  };
+  for (const [name, index] of DETAILED_COLUMNS) {
+    const value = columns.at(index)!.replace(/\s+/g, ' ').trim();
+    if (value) row[name] = value;
+  }
+  return row;
+}
+
+function headerRow(header: readonly string[], columns: readonly string[]): ParsedRow {
+  const row: ParsedRow = {};
+  header.forEach((title, index) => {
+    const name = HEADER_NAMES[title] ?? title;
+    const value = columns[index] ?? '';
+    if (name === 'amount') row[name] = negated(value);
+    else if (name === 'amex reference') row[name] = referenceText(value);
+    else if (value.trim()) row[name] = value.replace(/\s*\n\s*/g, ' ').trim();
+  });
+  return row;
+}
+
 export class AmexParser extends StatementParserBase {
   private parsedRows: ParsedRow[];
 
@@ -26,8 +91,7 @@ export class AmexParser extends StatementParserBase {
   }
 
   /**
-   * Parse the Amex CSV using fixed column names since Amex files
-   * have no header row -- the first row is data.
+   * Turn each row of any of the layouts into the simple layout's columns.
    */
   private parseAmexCsv(content: string): ParsedRow[] {
     if (content.trim().length === 0) return [];
@@ -45,14 +109,32 @@ export class AmexParser extends StatementParserBase {
     }
 
     const results: ParsedRow[] = [];
+    const titles = (parsed.data[0] ?? []).map((title) =>
+      title
+        .replace(/^\uFEFF/, '')
+        .trim()
+        .toLowerCase(),
+    );
+    const header =
+      titles[0] === 'date' && titles.includes('description') && titles.includes('amount')
+        ? titles
+        : null;
 
     for (const columns of parsed.data) {
       if (columns.length === 0 || (columns.length === 1 && columns[0]!.trim() === '')) {
         continue;
       }
+      if (header) {
+        if (columns !== parsed.data[0]) results.push(headerRow(header, columns));
+        continue;
+      }
+      if (isDetailedRow(columns)) {
+        results.push(detailedRow(columns));
+        continue;
+      }
       if (columns.length < 4 || columns.length > AMEX_COLUMNS.length) {
         throw new Error(
-          `Amex CSV row must contain four or five fields but contains ${columns.length}.`,
+          `Amex CSV row must contain four or five fields, or the ${DETAILED_WIDTHS.join(' or ')} of a detailed export, but contains ${columns.length}.`,
         );
       }
 
@@ -77,7 +159,9 @@ export class AmexParser extends StatementParserBase {
     const { phoneNumber, categoryName } = extractOtherInfo(otherInfo);
 
     importedValues.phoneNumber = phoneNumber;
-    importedValues.providerCategoryName = categoryName;
+    importedValues.providerCategoryName =
+      categoryName ?? importedValues.providerCategoryName ?? null;
+    importedValues.subAccountName = importedValues.providerAttributes?.['card member'];
     importedValues.address = null; // ExtractAddress returns null in C#
     importedValues.instituteReference = extractReferenceNumber(
       importedValues.providerAttributes?.['amex reference'] ?? null,

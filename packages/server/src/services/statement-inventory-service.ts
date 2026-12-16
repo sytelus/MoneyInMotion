@@ -53,6 +53,13 @@ const KNOWN_OTHER_FORMATS = new Set([
   '.jpeg',
   '.zip',
 ]);
+/** A format no parser reads, by name. Plain text may hold rows, so its contents decide. */
+const isOtherFormat = (name: string) => {
+  const extension = path.extname(name).toLowerCase();
+  return (
+    extension !== '.txt' && !READABLE_FORMATS.has(extension) && KNOWN_OTHER_FORMATS.has(extension)
+  );
+};
 /** Files that sync tools and operating systems leave next to statements. */
 const isSystemFile = (name: string) =>
   /com\.dropbox\.attrs$|^\.ds_store$|^thumbs\.db$|^desktop\.ini$|^~\$|^\._/i.test(name);
@@ -84,7 +91,7 @@ function excludedFile(
     };
   return {
     status: 'unrecognized' as const,
-    reason: `Not imported. MoneyInMotion doesn't recognize the ${extension ? `“${extension}”` : 'missing'} file type, and this folder imports only ${filters.join(', ')}. If the file holds statement rows in a layout MoneyInMotion reads, rename it to match and rebuild; otherwise leave it.`,
+    reason: `Not imported. MoneyInMotion doesn't recognize the ${extension ? `“${extension}”` : 'missing'} file type, and this folder imports only ${filters.join(', ')}. The Import statements tab shows what it holds and can import it as it is.`,
   };
 }
 
@@ -130,7 +137,7 @@ export function readStatementInventory(
         if (
           child.isFile() &&
           matchesFileFilters(child.name, folderAccount.fileFilters) &&
-          READABLE_FORMATS.has(path.extname(child.name).toLowerCase())
+          !isOtherFormat(child.name)
         )
           importedStems.set(stem(child.name), child.name);
     for (const child of children) {
@@ -220,11 +227,16 @@ export function readStatementInventory(
         entry.reason = 'Subfolders are disabled for this account.';
       } else if (!matchesFileFilters(child.name, account.fileFilters)) {
         Object.assign(entry, excludedFile(child.name, account.fileFilters, importedStems));
-      } else if (!READABLE_FORMATS.has(path.extname(child.name).toLowerCase())) {
+      } else if (isOtherFormat(child.name)) {
         entry.status = 'unsupported';
         entry.reason =
           'Matches the filename settings, but this format cannot be read. Export as CSV, JSON or IIF before rebuilding.';
-      } else eligible += 1;
+      } else {
+        eligible += 1;
+        if (!READABLE_FORMATS.has(path.extname(child.name).toLowerCase()))
+          entry.reason =
+            'Matches the account’s settings. Its type is recognized from its contents during rebuild.';
+      }
     }
     return { files, eligible, unreadable: false };
   };

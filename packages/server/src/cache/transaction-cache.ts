@@ -9,7 +9,6 @@
  */
 
 import * as fs from 'node:fs';
-import * as path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import {
   Transactions,
@@ -23,6 +22,7 @@ import { FileRepository } from '../storage/file-repository.js';
 import { InvalidAccountConfigError } from '../storage/account-config-repository.js';
 import { TransactionsStorage } from '../storage/transactions-storage.js';
 import { TransactionEditsStorage } from '../storage/transaction-edits-storage.js';
+import { decodeStatement, detectContentType } from '../parsers/file-format/index.js';
 import { getStatementParser } from '../parsers/statement/index.js';
 import { FileLocation } from '../storage/file-location.js';
 import { writeTextFileAtomically } from '../storage/atomic-file.js';
@@ -47,6 +47,18 @@ export interface SnapshotBuildResult {
   migratedEditTargets: number;
   /** Missing/ambiguous exact-ID targets retained for manual investigation. */
   unresolvedEditTargets: number;
+}
+
+/** What a file that isn't imported holds; dates and sums are of its new rows. */
+export interface StatementTrial {
+  /** Why it can't be read, or null. */
+  error: string | null;
+  rows: number;
+  newRows: number;
+  from: string | null;
+  to: string | null;
+  charges: number;
+  credits: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -240,7 +252,13 @@ export class TransactionCache {
     try {
       statementLocations = this.repo
         .getStatementLocations()
-        .sort((left, right) => left.portableAddress.localeCompare(right.portableAddress));
+        // Files recognized by their contents come last: where they repeat a row
+        // of an ordinary export, the ordinary one stays in the history.
+        .sort(
+          (left, right) =>
+            Number(left.contentType == null) - Number(right.contentType == null) ||
+            left.portableAddress.localeCompare(right.portableAddress),
+        );
     } catch (err) {
       const failedPath = err instanceof InvalidAccountConfigError ? err.portablePath : 'Statements';
       failedFiles.push({ path: failedPath, error: errorMessage(err) });
@@ -257,6 +275,44 @@ export class TransactionCache {
       }
     }
     return { txns, importedFiles, failedFiles };
+  }
+
+  /**
+   * Read files that aren't part of the history and say what each would add.
+   * Nothing is saved. Rows count as new when no imported file has them.
+   */
+  tryStatements(locations: readonly FileLocation[]): StatementTrial[] {
+    const { txns, failedFiles } = this.parseStatements();
+    return locations.map((location) => {
+      const trial: StatementTrial = {
+        error: null,
+        rows: 0,
+        newRows: 0,
+        from: null,
+        to: null,
+        charges: 0,
+        credits: 0,
+      };
+      try {
+        if (failedFiles.length)
+          throw new Error(`Fix ${failedFiles[0]!.path} first: ${failedFiles[0]!.error}`);
+        const file = this.loadStatementFile(location);
+        const repeated = txns.repeatedRows(file);
+        for (const tx of file.topLevelTransactions) {
+          trial.rows++;
+          if (repeated.has(tx.id)) continue;
+          const day = tx.transactionDate.slice(0, 10);
+          trial.newRows++;
+          if (!trial.from || day < trial.from) trial.from = day;
+          if (!trial.to || day > trial.to) trial.to = day;
+          if (tx.amount < 0) trial.charges -= tx.amount;
+          else trial.credits += tx.amount;
+        }
+      } catch (error) {
+        trial.error = errorMessage(error).split(location.address).join(location.portableAddress);
+      }
+      return trial;
+    });
   }
 
   /** The history as it would be with `rules`, matched again from the statements. */
@@ -294,18 +350,12 @@ export class TransactionCache {
     if (accountConfig == null || importInfo == null) {
       throw new Error('Statement location is missing its account or import metadata.');
     }
-    if (contentType == null) {
-      throw new Error(
-        `File extension "${path.extname(loc.address)}" is not supported. Export the statement as CSV, JSON or IIF.`,
-      );
-    }
+    const bytes = fs.readFileSync(loc.address);
+    const content = contentType ? bytes.toString('utf-8') : decodeStatement(bytes);
+    const format = contentType ?? detectContentType(content);
     const accountInfo: AccountInfo = accountConfig.accountInfo;
-    const parser = getStatementParser(
-      accountInfo.instituteName,
-      accountInfo.type,
-      fs.readFileSync(loc.address, 'utf-8'),
-      contentType,
-    );
+    const parser = getStatementParser(accountInfo.instituteName, accountInfo.type, content, format);
+    const source = contentType ? importInfo : { ...importInfo, format };
     const txns = new Transactions(loc.portableAddress);
     for (const importedValues of parser.getTransactionImportedValues()) {
       const tx = Transaction.create(
@@ -317,7 +367,7 @@ export class TransactionCache {
       // Identical rows inside one statement are separate real purchases (two
       // $2.16 bus fares on one day), so keep them all. Duplicates are only
       // removed later, when overlapping files are merged (as the C# app did).
-      txns.addNew(tx, accountInfo, importInfo, true);
+      txns.addNew(tx, accountInfo, source, true);
     }
     return txns;
   }

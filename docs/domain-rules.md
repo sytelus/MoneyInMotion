@@ -67,6 +67,22 @@ silently normalize a scope that claims exact matching.
 - Date parsing and amount sign conversion are provider-specific and require
   regression fixtures before change.
 
+## The same row in two files
+
+Besides identical content, a row is recognized in another file by its
+institution's reference: same account, same reference, same amount to the
+cent, and dates at most 7 days apart (one export may give the posting date).
+The first copy stays, and exact-ID rules that name the other are moved to it.
+To keep two real purchases apart:
+
+- orders never take part, because one reference covers a whole order;
+- a reference that occurs more than once with that amount in either file
+  doesn't identify a row, and is ignored; and
+- rows within one file are never merged.
+
+Rows without a reference whose text differs slightly are handled later, in the
+browser ([Duplicate rows](financial-reports.md#duplicate-rows)).
+
 ## Relationship matching
 
 Order-history accounts set `requiresParent`. Their records are not ordinary

@@ -5,6 +5,7 @@
  */
 
 export { ContentType } from './types.js';
+export { decodeStatement, detectContentType } from './detect.js';
 
 import { ContentType } from './types.js';
 import type { FileFormatParser } from './types.js';

@@ -28,6 +28,20 @@ import { EtsyOrderMatcher } from '../matching/etsy-order-matcher.js';
 
 const MS_PER_DAY = 86_400_000;
 
+/** Two exports of one row can give its transaction date or its posting date. */
+const REFERENCE_DAY_TOLERANCE = 7;
+
+/**
+ * What identifies a row across files: its institution's reference, with the
+ * account and amount. Null for a row without one, and for orders, where one
+ * reference covers a whole order.
+ */
+function referenceKey(tx: Transaction): string | null {
+  const reference = tx.instituteReference?.trim();
+  if (!reference || tx.requiresParent) return null;
+  return `${tx.accountId}\u0001${reference}\u0001${Math.round(tx.amount * 100)}`;
+}
+
 /** What the user decided about matching, resolved from the saved rules. */
 interface ManualMatches {
   /** Order → its charge, or one side of a transfer → the other. */
@@ -257,6 +271,10 @@ export class Transactions {
   private topItemsById: Map<string, Transaction>;
   private allItemsById: Map<string, Transaction>;
   private uniqueContentHashes: Map<string, string[]>;
+  /** {@link referenceKey} → record IDs. */
+  private idsByReference: Map<string, string[]>;
+  /** Row left out of a merge because its reference was known → the record kept. */
+  private mergedIds: Map<string, string>;
   private accountInfos: Map<string, AccountInfo>;
   private importInfos: Map<string, ImportInfo>;
   private edits: TransactionEdits;
@@ -275,6 +293,8 @@ export class Transactions {
     this.topItemsById = new Map();
     this.allItemsById = new Map();
     this.uniqueContentHashes = new Map();
+    this.idsByReference = new Map();
+    this.mergedIds = new Map();
     this.accountInfos = new Map();
     this.importInfos = new Map();
     this.edits = new TransactionEdits(name);
@@ -404,6 +424,11 @@ export class Transactions {
   // Iterables
   // -----------------------------------------------------------------------
 
+  /** The record that stands for a row left out of a merge (see {@link merge}), if any. */
+  mergedInto(id: string): string | undefined {
+    return this.mergedIds.get(id);
+  }
+
   /** Iterable of top-level transactions (excludes children). */
   get topLevelTransactions(): Iterable<Transaction> {
     return this.topItemsById.values();
@@ -490,7 +515,8 @@ export class Transactions {
    *
    * - Enriches existing transactions from different-format duplicates
    *   via {@link Transaction.combineAttributes}.
-   * - Adds new transactions (no content hash match).
+   * - Adds new transactions: no content hash match, and not the same row under
+   *   the same institution reference ({@link repeatedRows}).
    * - Updates account/import metadata.
    * - Optionally runs matching.
    *
@@ -535,11 +561,12 @@ export class Transactions {
     }
 
     // Add new transactions
+    const repeated = this.repeatedRows(other);
     const newItems: Transaction[] = [];
     for (const tx of other.topLevelTransactions) {
-      if (!this.uniqueContentHashes.has(tx.contentHash)) {
-        newItems.push(tx.clone());
-      }
+      const known = repeated.get(tx.id);
+      if (known === undefined) newItems.push(tx.clone());
+      else if (known && known !== tx.id) this.mergedIds.set(tx.id, known);
     }
 
     const allParentChildNewItems = flattenTransactions(newItems);
@@ -558,6 +585,36 @@ export class Transactions {
     if (enableMatching) {
       this.matchTransactions();
     }
+  }
+
+  /**
+   * Rows of `other` that this collection already has: identical content, or
+   * the same institution reference, account, and amount within a week, even
+   * when the two exports word the name differently. A reference used by more
+   * than one such row on either side doesn't identify a row, and is ignored.
+   *
+   * @returns Row ID → the record that has it (`null` when several identical
+   *          ones do).
+   */
+  repeatedRows(other: Transactions): Map<string, string | null> {
+    const repeated = new Map<string, string | null>();
+    for (const tx of other.topLevelTransactions) {
+      const sameContent = this.uniqueContentHashes.get(tx.contentHash);
+      if (sameContent) {
+        repeated.set(tx.id, sameContent.length === 1 ? sameContent[0]! : null);
+        continue;
+      }
+      const key = referenceKey(tx);
+      const known = key ? this.idsByReference.get(key) : undefined;
+      if (!key || known?.length !== 1 || other.idsByReference.get(key)?.length !== 1) continue;
+      const days =
+        Math.abs(
+          parseDate(this.allItemsById.get(known[0]!)!.transactionDate).getTime() -
+            parseDate(tx.transactionDate).getTime(),
+        ) / MS_PER_DAY;
+      if (days <= REFERENCE_DAY_TOLERANCE) repeated.set(tx.id, known[0]!);
+    }
+    return repeated;
   }
 
   // -----------------------------------------------------------------------
@@ -1137,6 +1194,11 @@ export class Transactions {
       const existing = this.uniqueContentHashes.get(tx.contentHash) ?? [];
       existing.push(tx.id);
       this.uniqueContentHashes.set(tx.contentHash, existing);
+      const key = referenceKey(tx);
+      if (!key) continue;
+      const sameReference = this.idsByReference.get(key);
+      if (sameReference) sameReference.push(tx.id);
+      else this.idsByReference.set(key, [tx.id]);
     }
   }
 

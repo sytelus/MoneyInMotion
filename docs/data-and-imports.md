@@ -134,10 +134,12 @@ discoverable statements:
 
 1. Choose the institution parser, falling back to the generic parser.
 2. Parse rows, attaching account and import metadata. Files are read in
-   sorted path order. Identical rows within one file are kept, because they
-   are separate purchases. A row in a later, overlapping file whose content
-   is already known is merged into the first copy (so a later file with more
-   identical copies than the earlier one loses the extras).
+   sorted path order, those recognized by their contents last. Identical rows
+   within one file are kept, because they are separate purchases. A row in a
+   later, overlapping file is merged into the first copy when its content is
+   already known (so a later file with more identical copies than the earlier
+   one loses the extras), or when the institution's reference says it is the
+   same row ([domain-rules.md](domain-rules.md#the-same-row-in-two-files)).
 3. Match relationships (orders to charges, transfers) and synthesize small
    adjustment children ([domain-rules.md](domain-rules.md)).
 4. Replay the saved rules, moving exact-ID targets whose transactions got new
@@ -146,8 +148,8 @@ discoverable statements:
 
 If any file fails, the previous snapshot stays live and the response names
 every failing path. That includes a file that matches the account's filters
-but has an extension other than `.csv`, `.json`, or `.iif`, and a JSON or IIF
-file in an account whose parser reads only CSV. If matching or replay fails
+but holds no statement a parser reads, and a JSON or IIF file in an account
+whose parser reads only CSV. If matching or replay fails
 (for example, two order records for one line item), the request fails with
 that error and nothing is committed. Promotion never overwrites a file, so
 uploading a
@@ -164,12 +166,29 @@ case and punctuation, and its account type (`getStatementParser()` in
 
 | Source             | Chosen when                                        | Inputs     | Specialized behavior                                                                                                                                                 |
 | ------------------ | -------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| American Express   | `Amex` or `American Express`                       | CSV        | No header row: date, reference, amount, description, other info                                                                                                      |
+| American Express   | `Amex` or `American Express`                       | CSV        | Three layouts (below)                                                                                                                                                |
 | Barclaycard        | `Barclaycard` or `Barclay Bank`                    | CSV        | Banner lines before the header                                                                                                                                       |
 | PayPal             | `PayPal` and type E-Payment                        | CSV or IIF | Statement date (time kept as an attribute); skips holds, authorizations, and denied, cancelled, failed, removed, placed, and "Update to…" rows; IIF `TRNS` rows only |
 | Amazon orders      | `Amazon` and type Order History                    | CSV        | Shipment date; skips planned shipments; one order record per order and shipment, with its lines; matched to card charges                                             |
 | Etsy buyer history | `Etsy` and type Order History                      | JSON       | Receipt and item reconciliation; item amount is price × quantity                                                                                                     |
 | Generic bank/card  | Anything else, or the right name with another type | CSV only   | Known header names (below); debit/credit conversion                                                                                                                  |
+
+**Formats.** A `.csv`, `.json`, or `.iif` ending is trusted. Any other file
+that the account's filters include is recognized by its contents
+(`parsers/file-format/detect.ts`), as UTF-8 or the Windows encoding older bank
+exports use. PDF, Excel, OFX/QFX/QBO, QIF, and web pages are refused by name.
+
+**American Express** exports come in three layouts, told apart row by row. A
+purchase reads the same from each:
+
+- simple: no header; date, reference, amount, description, other info;
+- detailed: no header; 16 or 17 columns with the weekday after the date,
+  cardmember, merchant, and address. Amounts have the opposite sign. A row
+  whose date, amount, or reference isn't where it should be fails the rebuild;
+- with a header, as Amex exports now: Date, Description, Amount, and optional
+  columns such as Reference and Category, also with the opposite sign. This one
+  is written from the known column names and hasn't been tried on a real file yet, so
+  check the amounts after the first import.
 
 The generic parser reads these headers, ignoring case: `date`, `trans date`
 or `transaction date`; `post date`; `description`, `title` or `payee`;
@@ -223,10 +242,17 @@ sync or system file, another format of a file that is imported (same name,
 different extension, such as `Export 2014.QFX` next to `Export 2014.CSV`), or
 a known export or document type (OFX, QFX, QBO, QIF, PDF, XLS, DOC, TXT,
 HTML, XML, images, ZIP and similar). A `.csv`, `.json`, or `.iif` file
-outside the filters is `ignored` too. Anything else is `unrecognized`: it may be a statement someone renamed, so the
-Imports page and the explorer warn about it ("N stored files are not
-imported") and list it. The check uses names only, never file contents.
-Symbolic links are shown as `symlink` and never read by a rebuild.
+outside the filters is `ignored` too. Anything else is `unrecognized`: it may be a statement with an unusual name.
+This status uses names only. Symbolic links are shown as `symlink` and never
+read by a rebuild.
+
+**Skipped files** (`services/skipped-files-service.ts`). The Imports page reads
+each unrecognized file, without saving anything, and says how many of its rows
+aren't in the history yet, with their dates and sums, or why it can't be read.
+**Import this file** adds the file's exact name to the account's filters and
+rebuilds; the file is neither changed nor renamed, and a failed rebuild
+restores the settings. Files whose rows are all imported already are listed
+separately, and the Review page mentions only files with new rows.
 
 First-import times and past rebuild outcomes were never recorded, and the UI
 says so rather than inventing them. The statement explorer lists at most

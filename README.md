@@ -158,7 +158,8 @@ ZIP backups from Settings.
    other tabs show which statements are missing, the statement folders on disk, the transactions imported
    from each file, and past uploads.
    You can undo an upload, remove any stored file, and put it back. **Rebuild transactions** rereads
-   everything after you add or delete files directly.
+   everything after you add or delete files directly. Files with an unusual type
+   are checked for transactions you don't have, and can be imported as they are.
 3. **Overview:** income, spending and savings for a period (the latest month
    with data by default, or any month, the latest year, all dates, or custom
    dates), with every figure linking to its transactions.

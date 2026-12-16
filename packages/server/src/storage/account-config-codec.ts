@@ -4,6 +4,7 @@
  * @module
  */
 
+import { writeTextFileAtomically } from './atomic-file.js';
 import {
   isSupportedAccountType,
   validateAccountConfigSupport,
@@ -99,4 +100,9 @@ export function decodeAccountConfig(value: unknown): AccountConfig {
 /** Serialize as written by the app. */
 export function encodeAccountConfig(config: AccountConfig): string {
   return JSON.stringify(config, null, 2);
+}
+
+/** Atomically replace an AccountConfig so readers never see partial JSON. */
+export function writeAccountConfig(configPath: string, config: AccountConfig): void {
+  writeTextFileAtomically(configPath, encodeAccountConfig(config));
 }

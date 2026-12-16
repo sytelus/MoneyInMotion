@@ -18,7 +18,12 @@ import {
   uploadStatementFolder,
 } from './client.js';
 import type { FolderUploadItem, RuleChange } from './client.js';
-import { changeStatements, getStatementInventory } from './imports.js';
+import {
+  changeStatements,
+  getSkippedFiles,
+  getStatementInventory,
+  includeSkippedFile,
+} from './imports.js';
 
 /** Query key constants for cache management. */
 export const queryKeys = {
@@ -26,6 +31,8 @@ export const queryKeys = {
   accounts: ['accounts'] as const,
   config: ['config'] as const,
   statementInventory: ['statement-inventory'] as const,
+  /** Under the inventory's key, so every refresh of the files refreshes this too. */
+  skippedFiles: ['statement-inventory', 'skipped'] as const,
 } as const;
 
 /**
@@ -85,6 +92,20 @@ export function useRebuildSnapshot() {
         queryClient.invalidateQueries({ queryKey: queryKeys.accounts }),
         queryClient.invalidateQueries({ queryKey: queryKeys.statementInventory }),
       ]),
+  });
+}
+
+/** Stored files that rebuilds skip, and what each would add. */
+export function useSkippedFiles() {
+  return useQuery({ queryKey: queryKeys.skippedFiles, queryFn: getSkippedFiles });
+}
+
+/** Import a skipped file, then refresh everything that depends on the statements. */
+export function useIncludeSkippedFile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: includeSkippedFile,
+    onSuccess: () => queryClient.invalidateQueries(),
   });
 }
 

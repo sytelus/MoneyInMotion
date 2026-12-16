@@ -205,7 +205,7 @@ describe('TransactionCache', () => {
       'MyBank/notes.txt',
       'MyBank/scan.pdf',
     ]);
-    expect(result.failedFiles[0]!.error).toMatch(/not supported/);
+    expect(result.failedFiles[0]!.error).toMatch(/doesn’t look like a statement/);
   });
 
   it('rejects an edit that reuses a saved rule ID with different content as a conflict', async () => {

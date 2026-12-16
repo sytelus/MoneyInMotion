@@ -88,4 +88,28 @@ describe('AmexParser', () => {
       () => new AmexParser('01/15/2024,Reference: ABC123,-45.99,STORE,Shopping,unexpected\n'),
     ).toThrow(/four or five fields/i);
   });
+
+  it('reads an export with a header, where charges are positive', () => {
+    const [charge, refund] = new AmexParser(
+      'Date,Description,Card Member,Account #,Amount,Extended Details,Reference,Category\n' +
+        '03/02/2024,CORNER CAFE,A MEMBER,-1001,8.40,"LINE 1\nLINE 2",\'320240620001\',Restaurant-Cafe\n' +
+        "03/04/2024,CORNER CAFE,A MEMBER,-1001,-8.40,,'320240640002',Restaurant-Cafe\n",
+    ).getTransactionImportedValues();
+    expect(charge).toMatchObject({
+      amount: -8.4,
+      entityName: 'CORNER CAFE',
+      instituteReference: '320240620001',
+      providerCategoryName: 'Restaurant-Cafe',
+      subAccountName: 'A MEMBER',
+    });
+    expect(refund!.amount).toBe(8.4);
+  });
+
+  it('refuses a detailed row whose columns have shifted instead of misreading it', () => {
+    const row = (amount: string) =>
+      `01/12/2024  Fri,,"SHOP","A MEMBER","X-1",,,${amount},,"","SHOP","ST","12345","'320240120003'",,\n`;
+    const [value] = new AmexParser(row('"1,007.25"')).getTransactionImportedValues();
+    expect(value!.amount).toBe(-1007.25);
+    expect(() => new AmexParser(row('1,007.25'))).toThrow(/17/);
+  });
 });

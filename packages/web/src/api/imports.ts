@@ -61,6 +61,34 @@ export interface StatementChangeResult {
   rebuild: SnapshotBuildResponse;
 }
 
+/** A stored file of an unknown type, read to see what it holds. Dates and sums are of new rows. */
+export interface SkippedFile {
+  path: string;
+  /** Why it can't be read, or null. */
+  error: string | null;
+  rows: number;
+  newRows: number;
+  from: string | null;
+  to: string | null;
+  charges: number;
+  credits: number;
+}
+
+export function getSkippedFiles(): Promise<SkippedFile[]> {
+  return request('/api/import/files/skipped');
+}
+
+/** Import a skipped file as it is, by adding its name to the account's file filters. */
+export function includeSkippedFile(
+  path: string,
+): Promise<{ filter: string; rebuild: SnapshotBuildResponse }> {
+  return request('/api/import/files/include', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path }),
+  });
+}
+
 export type StatementChange =
   | { action: 'undo' | 'put-back'; batchId: string }
   /** `path` is below `Statements/`, as the explorer lists it. */

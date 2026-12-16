@@ -21,7 +21,7 @@ import {
 } from '@moneyinmotion/core';
 import type { TransactionCache } from '../cache/transaction-cache.js';
 import type { ServerConfig } from '../config.js';
-import { encodeAccountConfig } from '../storage/account-config-codec.js';
+import { writeAccountConfig } from '../storage/account-config-codec.js';
 import {
   ACCOUNT_CONFIG_FILE_NAME,
   accountDirectoryHasStatements,
@@ -29,7 +29,6 @@ import {
   findAccountById,
   type DiscoveredAccountConfig,
 } from '../storage/account-config-repository.js';
-import { writeTextFileAtomically } from '../storage/atomic-file.js';
 import {
   accountIdentitiesByFolder,
   disconnectedAccountFolder,
@@ -132,11 +131,6 @@ function accountIdParam(value: unknown): string {
     throw new RequestValidationError('Invalid account ID in request path.');
   }
   return accountId;
-}
-
-/** Atomically replace an AccountConfig so readers never see partial JSON. */
-function writeAccountConfig(configPath: string, config: AccountConfig): void {
-  writeTextFileAtomically(configPath, encodeAccountConfig(config));
 }
 
 function buildEmptyStats(): AccountStats {

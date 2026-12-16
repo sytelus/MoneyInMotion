@@ -6,7 +6,7 @@ import { useTransactions } from '../api/hooks.js';
 import { Header } from '../components/layout/Header.js';
 import { ReportPanel } from '../components/reports/ReportPanel.js';
 import { ReviewQueue } from '../components/reports/ReviewQueue.js';
-import { StoredFilesNotImported } from '../components/importing/UnrecognizedFiles.js';
+import { SkippedFiles } from '../components/importing/SkippedFiles.js';
 import { CategoryReview } from '../components/review/CategoryReview.js';
 import {
   CreditReview,
@@ -96,7 +96,7 @@ function ReviewContent({ transactions }: { transactions: Transactions }) {
         title="What is left"
         description="All dates and accounts. The sections below suggest answers; each number opens its records in Transactions."
       />
-      <StoredFilesNotImported />
+      <SkippedFiles onlyNew />
       <CreditReview transactions={transactions} actions={actions} />
       <CardStatements transactions={transactions} />
       <DuplicateRows transactions={transactions} actions={actions} />

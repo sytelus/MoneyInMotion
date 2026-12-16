@@ -174,3 +174,86 @@ describe('manual links', () => {
     );
   });
 });
+
+describe('rows repeated in another file', () => {
+  const file = (
+    info: AccountInfo,
+    name: string,
+    rows: Array<[date: string, amount: number, text: string, reference: string]>,
+  ) => {
+    const txns = new Transactions(name);
+    rows.forEach(([date, amount, text, instituteReference], index) =>
+      txns.addNew(
+        Transaction.create(name, info.id, info.requiresParent, {
+          amount,
+          entityName: text,
+          transactionDate: `${date}T00:00:00.000Z`,
+          transactionReason: TransactionReason.Purchase,
+          lineNumber: index,
+          instituteReference,
+        }),
+        info,
+        { id: name, portableAddress: name, contentHash: name, format: 'csv' },
+        true,
+      ),
+    );
+    return txns;
+  };
+  const merged = (info: AccountInfo, first: Parameters<typeof file>[2], second: typeof first) => {
+    const txns = new Transactions('all');
+    txns.merge(file(info, 'a', first), false);
+    const other = file(info, 'b', second);
+    txns.merge(other, false);
+    return { txns, other };
+  };
+
+  it('keeps one copy of a row with the same reference, and points rules at it', () => {
+    const { txns, other } = merged(
+      accounts.card,
+      [['2024-01-05', -10, 'CAFE    TOWN', 'r1']],
+      [
+        ['2024-01-06', -10, 'CAFE TOWN', 'r1'],
+        ['2024-01-06', -12, 'CAFE TOWN', 'r1'],
+        ['2024-03-06', -10, 'OTHER', 'r2'],
+      ],
+    );
+    expect([...txns.topLevelTransactions].map((tx) => [tx.entityName, tx.amount])).toEqual([
+      ['CAFE    TOWN', -10],
+      ['CAFE TOWN', -12],
+      ['OTHER', -10],
+    ]);
+    const [kept] = txns.topLevelTransactions;
+    const [dropped] = other.topLevelTransactions;
+    const edits = new TransactionEdits('test');
+    edits.add(rule(dropped!.id, { isFlagged: editValue(true) }));
+    const { edits: moved } = migrateEditTargets(edits, new Transactions('none'), txns);
+    expect([...moved][0]!.scopeFilters[0]!.parameters).toEqual([kept!.id]);
+  });
+
+  it('never merges orders, repeated references, or dates far apart', () => {
+    const count = (
+      info: AccountInfo,
+      ...rows: Parameters<typeof merged> extends [unknown, ...infer R] ? R : never
+    ) => merged(info, ...rows).txns.topLevelTransactionCount;
+    expect(
+      count(
+        accounts.orders,
+        [['2024-01-05', -10, 'One', 'o1']],
+        [['2024-01-05', -10, 'Two', 'o1']],
+      ),
+    ).toBe(2);
+    expect(
+      count(
+        accounts.card,
+        [['2024-01-05', -10, 'One', 'same']],
+        [
+          ['2024-01-05', -10, 'Two', 'same'],
+          ['2024-01-05', -10, 'Three', 'same'],
+        ],
+      ),
+    ).toBe(3);
+    expect(
+      count(accounts.card, [['2024-01-05', -10, 'One', 'r']], [['2024-02-05', -10, 'Two', 'r']]),
+    ).toBe(2);
+  });
+});

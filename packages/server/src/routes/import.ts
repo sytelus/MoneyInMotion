@@ -6,7 +6,9 @@
  * POST /api/import/rebuild is the explicit maintenance rebuild action.
  * POST /api/import/history/:batchId/undo and /put-back take a batch's statements
  * out of the account folders, or put them back. POST /api/import/files/remove
- * removes one stored statement, however it got there.
+ * removes one stored statement, however it got there. GET /api/import/files/skipped
+ * says what files of an unknown type hold, and POST /api/import/files/include
+ * imports one by adding its name to the account's filters.
  *
  * @module
  */
@@ -24,6 +26,7 @@ import {
 import { pruneCategorySuggestions } from '../services/category-suggestion-service.js';
 import { readImportHistory } from '../services/import-history-service.js';
 import { putBack, removeStatement, undoUpload } from '../services/statement-removal-service.js';
+import { includeSkippedFile, readSkippedFiles } from '../services/skipped-files-service.js';
 import { readStatementInventory } from '../services/statement-inventory-service.js';
 import type { DataMaintenance } from '../services/data-maintenance.js';
 import { parseRequest } from './request-validation.js';
@@ -52,7 +55,7 @@ const historyQuerySchema = z.object({
   status: z.enum(['all', 'promoted', 'duplicate', 'rejected']).default('all'),
 });
 
-const removeFileSchema = z.object({ path: z.string().min(3).max(4096) }).strict();
+const filePathSchema = z.object({ path: z.string().min(3).max(4096) }).strict();
 
 function parseRelativePaths(raw: unknown): string[] {
   if (typeof raw !== 'string') {
@@ -98,8 +101,19 @@ export function createImportRouter(
     res.json(await putBack(config, cache, req.params.batchId));
   });
 
+  router.get('/files/skipped', async (_req, res) => {
+    res.json(await readSkippedFiles(config, cache));
+  });
+
+  router.post('/files/include', async (req, res) => {
+    const { path } = parseRequest(filePathSchema, req.body);
+    const result = await includeSkippedFile(config, cache, path);
+    if (result.rebuild.committed) pruneCategorySuggestions(config, await cache.getTransactions());
+    res.json(result);
+  });
+
   router.post('/files/remove', async (req, res) => {
-    const { path } = parseRequest(removeFileSchema, req.body);
+    const { path } = parseRequest(filePathSchema, req.body);
     res.json(await removeStatement(config, cache, path));
   });
 
