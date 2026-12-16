@@ -23,8 +23,8 @@ a schedule. Add items when real use shows a need.
       are otherwise missing. Check overlaps with the simpler files for rows
       that would count twice.
 - [ ] Explain why an order or transfer was linked automatically.
-- [ ] Let the user delete old upload batches from Upload history. Never delete
-      them automatically: undoing an upload relies on them.
+- [ ] Let the user delete old batches from Import history. Never delete
+      them automatically: putting statements back relies on them.
 - [ ] Bound upload memory while decoding chunked multipart bodies.
 - [ ] **Parsing decisions that may change existing IDs** (check against real
       data with a rebuild comparison first): the IIF parser keeps an empty

@@ -4,7 +4,9 @@
  * POST /api/import/folder stages a browser-selected directory, promotes only
  * content-new statements, and immediately performs a full rebuild.
  * POST /api/import/rebuild is the explicit maintenance rebuild action.
- * POST /api/import/history/:batchId/undo takes an upload's statements out again.
+ * POST /api/import/history/:batchId/undo and /put-back take a batch's statements
+ * out of the account folders, or put them back. POST /api/import/files/remove
+ * removes one stored statement, however it got there.
  *
  * @module
  */
@@ -19,8 +21,9 @@ import {
   stageAndPromoteFolder,
   type FolderUploadFile,
 } from '../services/folder-import-service.js';
+import { pruneCategorySuggestions } from '../services/category-suggestion-service.js';
 import { readImportHistory } from '../services/import-history-service.js';
-import { undoUpload } from '../services/import-undo-service.js';
+import { putBack, removeStatement, undoUpload } from '../services/statement-removal-service.js';
 import { readStatementInventory } from '../services/statement-inventory-service.js';
 import type { DataMaintenance } from '../services/data-maintenance.js';
 import { parseRequest } from './request-validation.js';
@@ -49,6 +52,8 @@ const historyQuerySchema = z.object({
   status: z.enum(['all', 'promoted', 'duplicate', 'rejected']).default('all'),
 });
 
+const removeFileSchema = z.object({ path: z.string().min(3).max(4096) }).strict();
+
 function parseRelativePaths(raw: unknown): string[] {
   if (typeof raw !== 'string') {
     throw new FolderUploadValidationError('The upload is missing its relativePaths manifest.');
@@ -71,6 +76,11 @@ export function createImportRouter(
   maintenance?: DataMaintenance,
 ): Router {
   const router = Router();
+  const rebuildAll = async () => {
+    const result = await cache.rebuildFromStatements();
+    if (result.committed) pruneCategorySuggestions(config, await cache.getTransactions());
+    return result;
+  };
 
   router.get('/files', (_req, res) => {
     res.json(readStatementInventory(config));
@@ -82,6 +92,15 @@ export function createImportRouter(
 
   router.post('/history/:batchId/undo', async (req, res) => {
     res.json(await undoUpload(config, cache, req.params.batchId));
+  });
+
+  router.post('/history/:batchId/put-back', async (req, res) => {
+    res.json(await putBack(config, cache, req.params.batchId));
+  });
+
+  router.post('/files/remove', async (req, res) => {
+    const { path } = parseRequest(removeFileSchema, req.body);
+    res.json(await removeStatement(config, cache, path));
   });
 
   router.post('/folder', (req, res, next) => {
@@ -121,7 +140,7 @@ export function createImportRouter(
         }
         const relativePaths = parseRelativePaths(req.body?.relativePaths);
         const staging = stageAndPromoteFolder(config, files, relativePaths);
-        const rebuild = await cache.rebuildFromStatements();
+        const rebuild = await rebuildAll();
         res.status(201).json({ staging, rebuild });
       } catch (err) {
         next(err);
@@ -130,7 +149,7 @@ export function createImportRouter(
   });
 
   router.post('/rebuild', async (_req, res) => {
-    res.json(await cache.rebuildFromStatements());
+    res.json(await rebuildAll());
   });
 
   return router;

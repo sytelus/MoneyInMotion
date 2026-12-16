@@ -23,6 +23,9 @@ import { Badge } from '../ui/badge.js';
 import { HelpHint } from '../ui/help-hint.js';
 import { Input } from '../ui/input.js';
 import { Select } from '../ui/select.js';
+import { RemoveStatement } from './RemoveStatement.js';
+import { StatementChangeNotice } from './StatementChangeNotice.js';
+import type { StatementChangeResult } from '../../api/imports.js';
 import { Pagination } from '../ui/pagination.js';
 import { Notice } from '../ui/notice.js';
 import { UnrecognizedFilesNotice } from './UnrecognizedFiles.js';
@@ -86,6 +89,7 @@ export function StatementExplorer({ transactions }: { transactions: Transactions
   const [expanded, setExpanded] = useState<Map<string, boolean>>(new Map());
   const [showFolderTree, setShowFolderTree] = useState(false);
   const [details, setDetails] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<StatementChangeResult | null>(null);
   useEffect(() => {
     let cancelled = false;
     getStatementInventory()
@@ -286,6 +290,7 @@ export function StatementExplorer({ transactions }: { transactions: Transactions
           }
         />
       )}
+      {removed && <StatementChangeNotice result={removed} action="remove" />}
       {loading && (
         <p role="status" className="text-sm text-muted-foreground">
           Reading statement folders…
@@ -505,6 +510,18 @@ export function StatementExplorer({ transactions }: { transactions: Transactions
                                         : 'Transaction history is not available to check this file’s source references. Eligibility alone does not mean the file has been imported.'}
                                     </p>
                                   )}
+                                  {entry.kind === 'file' &&
+                                    entry.status !== 'configuration' &&
+                                    entry.status !== 'unconfigured' && (
+                                      <RemoveStatement
+                                        key={entry.path}
+                                        path={entry.path}
+                                        onRemoved={(result) => {
+                                          setDetails(null);
+                                          setRemoved(result);
+                                        }}
+                                      />
+                                    )}
                                 </div>
                               </td>
                             </tr>

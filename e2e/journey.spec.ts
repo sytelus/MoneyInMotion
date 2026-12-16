@@ -97,10 +97,13 @@ test('undoes a mistaken upload', async ({ page }) => {
   await page.goto('/imports?tab=history');
   await page.getByRole('button', { name: /Undo the upload/ }).click();
   await page.getByRole('button', { name: 'Undo upload', exact: true }).click();
-  await expect(page.getByText('Upload undone: 2 files taken out')).toBeVisible({
+  await expect(page.getByText('2 files taken out')).toBeVisible({
     timeout: 30_000,
   });
   await expect(page.getByText(/The history now has 0 records/)).toBeVisible();
+
+  await page.getByRole('button', { name: /Put back/ }).click();
+  await expect(page.getByText('2 files put back')).toBeVisible({ timeout: 30_000 });
 });
 
 test('creates a full backup', async ({ page }) => {

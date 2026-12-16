@@ -62,6 +62,12 @@ Windows, `%USERPROFILE%`). For example:
 are never overwritten. A failed creation removes its `.partial` file and does
 not appear as a completed backup.
 
+**Reminder.** The Overview and the Review page offer **Back up now** when there
+is no backup, or when the newest one in the backup folder is 30 days old and
+the history or rules changed since. "Remind me in a week" hides it in that
+browser. Moving every ZIP out of the folder therefore brings the reminder
+back; keep the newest there and copy it elsewhere.
+
 **MiM never deletes a backup.** Full backups, earlier rule files in `Merged/`,
 upload copies in `staging/`, and the previous data kept by a restore all stay
 until you delete them yourself.

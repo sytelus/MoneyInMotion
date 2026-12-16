@@ -20,7 +20,7 @@ const workspaceTabs = [
   { id: 'missing', label: 'Missing statements', Icon: CalendarX2 },
   { id: 'files', label: 'Statement explorer', Icon: FolderTree },
   { id: 'sources', label: 'Imported transactions by file', Icon: FileText },
-  { id: 'history', label: 'Upload history', Icon: History },
+  { id: 'history', label: 'Import history', Icon: History },
 ] as const;
 type WorkspaceTab = (typeof workspaceTabs)[number]['id'];
 

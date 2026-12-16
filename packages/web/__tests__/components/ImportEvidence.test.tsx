@@ -24,7 +24,7 @@ const MockImportApiError = vi.hoisted(
 );
 vi.mock('../../src/api/imports.js', () => ({
   getUploadHistory: getHistory,
-  undoUpload: vi.fn(),
+  changeStatements: vi.fn(),
   ImportApiError: MockImportApiError,
 }));
 

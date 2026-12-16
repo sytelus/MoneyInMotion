@@ -23,6 +23,7 @@ import { createAccountsRouter } from './routes/accounts.js';
 import { createHealthRouter } from './routes/health.js';
 import { createTransactionsRouter } from './routes/transactions.js';
 import { createTransactionEditsRouter } from './routes/transaction-edits.js';
+import { createReviewRouter } from './routes/review.js';
 import { createImportRouter } from './routes/import.js';
 import { createBackupsRouter } from './routes/backups.js';
 import { BackupService } from './services/backup-service.js';
@@ -84,6 +85,7 @@ export function createApp(
   app.use('/api/transactions', createTransactionsRouter(cache));
   app.use('/api/transaction-edits', createTransactionEditsRouter(cache));
   app.use('/api/import', createImportRouter(cache, config, maintenance));
+  app.use('/api/review', createReviewRouter(cache, config));
 
   // Keep unknown API requests inside the JSON contract. Without this guard,
   // production's SPA fallback would return index.html with HTTP 200 for a

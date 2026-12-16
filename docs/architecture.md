@@ -57,13 +57,13 @@ packages/server/src/
   parsers/statement/        institution parsers; getStatementParser() in index.ts chooses one
   storage/                  FileRepository, atomic JSON writes, AccountConfig codec, path safety
   cache/                    TransactionCache: the live graph, rebuilds, the edit queue, rule management
-  services/                 folder upload, statement inventory, import history, backups,
+  services/                 folder upload, statement inventory and removal, import history, backups, category suggestions,
                             reconnection; data-maintenance.ts blocks data requests (423) during a restore
 packages/web/src/
   App.tsx                   routes, one lazy-loaded page each; navigation is in components/layout/Header.tsx
   pages/                    Overview (ReportsPage), Imports, Review (ReviewPage), Accounts, Rule Studio (RulesPage), Settings, Welcome
   components/               by area; /transactions is components/layout/AppShell.tsx
-  api/                      client.ts (HTTP + response types), hooks.ts (TanStack Query), backups.ts, imports.ts
+  api/                      client.ts (HTTP + response types), hooks.ts (TanStack Query), backups.ts, imports.ts, review.ts
   hooks/                    keyboard shortcuts, media queries, transaction-list navigation
   lib/                      pure, tested calculations (below)
   store/                    Zustand view state
@@ -86,6 +86,7 @@ category-suggestions.ts     category suggestions from your own choices and a wor
 record-rules.ts             one-click decisions as rules, and undoing them
 links.ts                    linking orders and transfers by hand
 statement-coverage.ts       which statements are missing
+suggestion-file.ts          the CSV of merchants to categorize, out and back in
 transaction-explorer.ts     reporting items, the Transactions page's grouping, transaction CSV
 transaction-navigation.ts   the URL contract every drill-down uses
 transaction-provenance.ts   source file, row and correction chain in transaction details

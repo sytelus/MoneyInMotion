@@ -292,6 +292,14 @@ Each save offers **Undo**.
 | Row in two files       | **Same purchase** (one copy counts)                                                                         | **Two purchases**          |
 | Card statement         | A note that explains the likely cause, ready to edit                                                        | Your own note              |
 
+**Suggestions from a file.** "Fill in categories from a file" downloads the
+merchants without a category as CSV (`lib/suggestion-file.ts`) and loads the
+filled-in list back, so many can be decided at once in a spreadsheet. Loaded
+suggestions are kept in `Merged/CategorySuggestions.json` and win over the
+ones worked out below. They categorize nothing until you save them; a
+merchant that no longer needs one is left out, and the next rebuild drops it
+from the file.
+
 **Categories** (`lib/category-suggestions.ts`) use, in order: a merchant you
 already categorized under another spelling; a word in the name that at least
 three of your merchants share and 90% of them agree on; and a built-in word

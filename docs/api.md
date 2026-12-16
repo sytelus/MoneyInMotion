@@ -75,15 +75,15 @@ The [backup guide](backup-and-restore.md) defines archive contents, trust, limit
 same-location restore, and recovery. These routes require Python 3.9+ on the
 server and are as sensitive as all other data/configuration endpoints.
 
-| Endpoint                             | Request                                                                 | Result                                                                                                                                                |
-| ------------------------------------ | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/backups`                   | None                                                                    | Server home directory, active username/data destination, default filename pattern, archive size limit, matching ZIPs sorted newest filename first.    |
-| `POST /api/backups`                  | Empty JSON object                                                       | 201 with archive name/path, compressed size, creation time, file count and expanded bytes. Creates a new immutable ZIP; no rebuild.                   |
-| `GET /api/backups/download/:name`    | Listed basename                                                         | Attachment download; only matching regular files directly in the server home. A name that isn't a backup filename returns 400; a missing file 404.    |
-| `POST /api/backups/preview`          | `{ "name": "<listed-backup>.zip" }`                                     | Validates and privately stages the saved ZIP. Returns token, expiry, archive summary, exact destination and port restart requirement. No replacement. |
-| `POST /api/backups/preview-upload`   | Multipart field `archive`, one ZIP                                      | Same preview response. Disk-backed temporary upload; 2 GiB maximum; no additional form fields.                                                        |
-| `DELETE /api/backups/preview/:token` | None                                                                    | Discards the matching private preview and returns `{ "cancelled": true }`; a token that doesn't match changes nothing.                                |
-| `POST /api/backups/restore`          | `{ "token": "<preview-uuid>", "confirmUsername": "<active-username>" }` | Replaces the whole active data tree/config; returns `restored`, summary, `recoveryDirectory`, and `restartRequired`.                                  |
+| Endpoint                             | Request                                                                 | Result                                                                                                                                                                                                              |
+| ------------------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/backups`                   | None                                                                    | Server home directory, active username/data destination, default filename pattern, archive size limit, matching ZIPs sorted newest filename first, and `dataChangedAt` (when the history or rules were last saved). |
+| `POST /api/backups`                  | Empty JSON object                                                       | 201 with archive name/path, compressed size, creation time, file count and expanded bytes. Creates a new immutable ZIP; no rebuild.                                                                                 |
+| `GET /api/backups/download/:name`    | Listed basename                                                         | Attachment download; only matching regular files directly in the server home. A name that isn't a backup filename returns 400; a missing file 404.                                                                  |
+| `POST /api/backups/preview`          | `{ "name": "<listed-backup>.zip" }`                                     | Validates and privately stages the saved ZIP. Returns token, expiry, archive summary, exact destination and port restart requirement. No replacement.                                                               |
+| `POST /api/backups/preview-upload`   | Multipart field `archive`, one ZIP                                      | Same preview response. Disk-backed temporary upload; 2 GiB maximum; no additional form fields.                                                                                                                      |
+| `DELETE /api/backups/preview/:token` | None                                                                    | Discards the matching private preview and returns `{ "cancelled": true }`; a token that doesn't match changes nothing.                                                                                              |
+| `POST /api/backups/restore`          | `{ "token": "<preview-uuid>", "confirmUsername": "<active-username>" }` | Replaces the whole active data tree/config; returns `restored`, summary, `recoveryDirectory`, and `restartRequired`.                                                                                                |
 
 Only one preview is retained per process; it expires after 15 minutes. Restore
 rechecks the token, exact username, destination and current file/config revision.
@@ -357,16 +357,34 @@ the service still scans manifests before filtering.
 
 These receipts describe received files, byte digests, and promotion decisions.
 They do not retain the later rebuild outcome or establish first-ever import time.
-An undone upload has `undoneAt`.
+A batch has `source` (`upload` or `removal`), and `undoneAt` while its
+statements are taken out.
 
-### `POST /api/import/history/:batchId/undo`
+### Taking statements out and putting them back
 
-Takes the statements an upload stored out of the account folders and rebuilds
-([rules](data-and-imports.md#uploading-a-folder)). Returns `removed` (paths
-below `Statements/`), `kept` (`{ path, reason }`), and the `rebuild` object
-above. When `rebuild.committed` is false, the files were put back and
-`removed` is empty. An unknown upload returns 404; one already undone, or with
-nothing left to take out, returns 409.
+| Endpoint                                     | Request                    | Effect                                    |
+| -------------------------------------------- | -------------------------- | ----------------------------------------- |
+| `POST /api/import/history/:batchId/undo`     | None                       | Takes out the statements the batch stored |
+| `POST /api/import/history/:batchId/put-back` | None                       | Puts them back                            |
+| `POST /api/import/files/remove`              | `{ "path": "Amex/a.csv" }` | Takes out one stored file, adding a batch |
+
+Each rebuilds and returns `batchId`, `changed` (paths below `Statements/`),
+`kept` (`{ path, reason }`), and the `rebuild` object above
+([rules](data-and-imports.md#uploading-a-folder)). When `rebuild.committed` is
+false, nothing was changed and `changed` is empty. An unknown batch or missing
+file returns 404; a batch already in that state, or with nothing to change,
+409; and a path that isn't a statement in a configured account, 400.
+
+## Review
+
+`/api/review/category-suggestions` holds category suggestions loaded from a
+file ([Suggested answers](financial-reports.md#suggested-answers)).
+
+- `GET` returns those still needed: `[{ merchant, path, reason }]`.
+- `POST` takes `{ "suggestions": [...] }` with the same items (at most 20,000)
+  and replaces earlier ones for the same merchants. Returns `added`, `unknown`
+  (no such merchant needs a category; skipped), and `total`.
+- `DELETE` drops them all.
 
 ## Compatibility policy
 

@@ -2,11 +2,21 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { ScopeType, createScopeFilter } from '@moneyinmotion/core';
 import { TransactionCache } from '../../src/cache/transaction-cache.js';
 import { buildConfig } from '../../src/config.js';
 import { stageAndPromoteFolder } from '../../src/services/folder-import-service.js';
 import { readUploadManifests } from '../../src/services/import-history-service.js';
-import { undoUpload } from '../../src/services/import-undo-service.js';
+import {
+  putBack,
+  removeStatement,
+  undoUpload,
+} from '../../src/services/statement-removal-service.js';
+import {
+  addCategorySuggestions,
+  pruneCategorySuggestions,
+  readCategorySuggestions,
+} from '../../src/services/category-suggestion-service.js';
 import { FileRepository } from '../../src/storage/file-repository.js';
 
 let tempDir: string;
@@ -56,7 +66,7 @@ it('takes out only what the upload stored and still holds a copy of, and only on
 
   const result = await undoUpload(config, cache, mistake);
 
-  expect(result.removed).toEqual(['Bank/feb.csv']);
+  expect(result.changed).toEqual(['Bank/feb.csv']);
   expect(result.kept.map((item) => item.path)).toEqual(['Bank/edited.csv', 'Bank/again.csv']);
   expect(result.rebuild.committed).toBe(true);
   const names = [...(await cache.getTransactions()).topLevelTransactions].map((t) => t.entityName);
@@ -66,6 +76,10 @@ it('takes out only what the upload stored and still holds a copy of, and only on
   const receipt = readUploadManifests(config).batches.find((b) => b.batchId === mistake)!;
   expect(receipt.undoneAt).toBeTruthy();
   await expect(undoUpload(config, cache, mistake)).rejects.toMatchObject({ status: 409 });
+
+  expect((await putBack(config, cache, mistake)).changed).toEqual(['Bank/feb.csv']);
+  expect(fs.existsSync(path.join(accountDir, 'feb.csv'))).toBe(true);
+  await expect(putBack(config, cache, mistake)).rejects.toMatchObject({ status: 409 });
 });
 
 it('puts the statements back when the rebuild fails', async () => {
@@ -76,7 +90,42 @@ it('puts the statements back when the rebuild fails', async () => {
   const result = await undoUpload(config, cache, batch);
 
   expect(result.rebuild.committed).toBe(false);
-  expect(result.removed).toEqual([]);
+  expect(result.changed).toEqual([]);
   expect(fs.existsSync(path.join(accountDir, 'jan.csv'))).toBe(true);
   expect(readUploadManifests(config).batches[0]!.undoneAt).toBeUndefined();
+});
+
+it('removes a file copied in by hand and puts the same bytes back', async () => {
+  const { config, cache, accountDir } = arrange();
+  const file = path.join(accountDir, 'mine.csv');
+  const content = row('01/01/2024,By hand,-3');
+  fs.writeFileSync(file, content);
+  await cache.rebuildFromStatements();
+
+  const { batchId, rebuild } = await removeStatement(config, cache, 'Bank/mine.csv');
+  expect(rebuild.totalTransactions).toBe(0);
+  expect(fs.existsSync(file)).toBe(false);
+
+  expect((await putBack(config, cache, batchId)).rebuild.totalTransactions).toBe(1);
+  expect(fs.readFileSync(file, 'utf8')).toBe(content);
+
+  for (const unsafe of ['Bank/AccountConfig.json', 'Bank', '../x.csv', 'Nowhere/a.csv'])
+    await expect(removeStatement(config, cache, unsafe)).rejects.toMatchObject({ status: 400 });
+});
+
+it('keeps loaded category suggestions only while a merchant still needs one', async () => {
+  const { config, cache, upload } = arrange();
+  await upload({ 'jan.csv': row('01/01/2024,Coffee,-3') });
+  const transactions = await cache.getTransactions();
+  const suggest = (merchant: string) => ({ merchant, path: ['Food'], reason: 'a cafe' });
+  expect(
+    addCategorySuggestions(config, transactions, [suggest('COFFEE'), suggest('Unknown')]),
+  ).toEqual({ added: 1, unknown: 1, total: 1 });
+  expect(readCategorySuggestions(config, transactions)).toEqual([suggest('COFFEE')]);
+
+  transactions.setCategory([createScopeFilter(ScopeType.All, [])], ['Food']);
+  pruneCategorySuggestions(config, transactions);
+  expect(
+    JSON.parse(fs.readFileSync(path.join(config.mergedDir, 'CategorySuggestions.json'), 'utf8')),
+  ).toEqual([]);
 });

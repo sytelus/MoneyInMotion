@@ -18,7 +18,7 @@ import {
   uploadStatementFolder,
 } from './client.js';
 import type { FolderUploadItem, RuleChange } from './client.js';
-import { getStatementInventory, undoUpload } from './imports.js';
+import { changeStatements, getStatementInventory } from './imports.js';
 
 /** Query key constants for cache management. */
 export const queryKeys = {
@@ -88,11 +88,11 @@ export function useRebuildSnapshot() {
   });
 }
 
-/** Undo one upload on the server, then refresh everything that depends on the statements. */
-export function useUndoUpload() {
+/** Take statements out or put them back, then refresh everything that depends on them. */
+export function useChangeStatements() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: undoUpload,
+    mutationFn: changeStatements,
     onSettled: () => queryClient.invalidateQueries(),
   });
 }

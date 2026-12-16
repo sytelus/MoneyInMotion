@@ -25,7 +25,9 @@ import {
   merchantsToCategorize,
   unmatchedOrders,
 } from '../../src/lib/review-suggestions.js';
+import { backupDue } from '../../src/components/settings/BackupReminder.js';
 import { statementCoverage } from '../../src/lib/statement-coverage.js';
+import { merchantsCsv, parseSuggestionFile } from '../../src/lib/suggestion-file.js';
 
 const account = (id: string, type: AccountType, tags: string[] = []): AccountInfo => ({
   id,
@@ -345,5 +347,47 @@ describe('statement coverage', () => {
       expect.objectContaining({ from: '2024-02-01', to: '2024-02-29', unit: 'month' }),
     ]);
     expect(missing(2)).toEqual([]);
+  });
+});
+
+describe('suggestion file', () => {
+  it('reads back the list it writes, skipping rows left empty', () => {
+    const merchants = merchantsToCategorize(
+      snapshot([
+        { date: '2024-01-02', amount: -9, name: 'Say "Hi", Ltd' },
+        { date: '2024-01-03', amount: -8, name: 'Plain' },
+      ]),
+      [{ merchant: 'say "hi", ltd', path: ['Gifts', 'Cards'], reason: 'a card shop' }],
+    );
+    expect(parseSuggestionFile(merchantsCsv(merchants))).toEqual([
+      { merchant: 'Say "Hi", Ltd', path: ['Gifts', 'Cards'], reason: 'a card shop' },
+    ]);
+    expect(() => parseSuggestionFile('Name,Amount\nA,1')).toThrow('“Merchant”');
+  });
+});
+
+describe('backup reminder', () => {
+  it('reminds only when the last backup is old and something changed since', () => {
+    const now = Date.parse('2024-06-30T00:00:00Z');
+    const due = (backedUp: string | null, changed: string | null) =>
+      backupDue(
+        {
+          directory: '',
+          username: '',
+          destination: '',
+          defaultName: '',
+          maxArchiveBytes: 0,
+          dataChangedAt: changed && `${changed}T00:00:00Z`,
+          backups: backedUp
+            ? [{ name: 'a.zip', sizeBytes: 1, modifiedAt: `${backedUp}T00:00:00Z` }]
+            : [],
+        },
+        now,
+      );
+    expect(due('2024-05-01', '2024-06-01')).toBe(60);
+    expect(due(null, '2024-06-01')).toBeNull();
+    expect(due('2024-05-01', '2024-04-01')).toBeUndefined();
+    expect(due('2024-06-20', '2024-06-25')).toBeUndefined();
+    expect(due(null, null)).toBeUndefined();
   });
 });

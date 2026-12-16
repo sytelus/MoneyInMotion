@@ -93,7 +93,7 @@ function safeJoin(root: string, relativePath: string): string {
   return result;
 }
 
-function createBatchId(): string {
+export function createBatchId(): string {
   const timestamp = new Date().toISOString().replace(/[-:.TZ]/g, '');
   return `${timestamp}-${randomUUID().slice(0, 8)}`;
 }

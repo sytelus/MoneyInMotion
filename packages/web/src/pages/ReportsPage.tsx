@@ -22,6 +22,7 @@ import { Input } from '../components/ui/input.js';
 import { Select } from '../components/ui/select.js';
 import { HelpHint } from '../components/ui/help-hint.js';
 import { Notice } from '../components/ui/notice.js';
+import { BackupReminder } from '../components/settings/BackupReminder.js';
 import { ActivityChart } from '../components/reports/ActivityChart.js';
 import { BreakdownPanel } from '../components/reports/BreakdownPanel.js';
 import { ReviewQueue } from '../components/reports/ReviewQueue.js';
@@ -239,6 +240,9 @@ function FinancialOverview({ transactions }: { transactions: Transactions }) {
             Print
           </Button>
         </div>
+      </div>
+      <div className="report-screen-only empty:hidden">
+        <BackupReminder />
       </div>
       <section
         aria-label="Report scope"

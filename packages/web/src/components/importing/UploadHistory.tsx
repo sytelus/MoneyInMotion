@@ -7,15 +7,16 @@ import {
   Download,
   History,
   Search,
+  Redo2,
   Undo2,
 } from 'lucide-react';
-import { useUndoUpload } from '../../api/hooks.js';
+import { useChangeStatements } from '../../api/hooks.js';
 import {
   getUploadHistory,
   ImportApiError,
+  type StatementChangeResult,
   type UploadBatch,
   type UploadHistoryFilters,
-  type UploadUndoResult,
 } from '../../api/imports.js';
 import { formatEvidenceDate } from '../../lib/import-evidence.js';
 import { countLabel } from '../../lib/utils.js';
@@ -24,6 +25,7 @@ import { Select } from '../ui/select.js';
 import { Button } from '../ui/button.js';
 import { Pagination } from '../ui/pagination.js';
 import { Notice } from '../ui/notice.js';
+import { StatementChangeNotice } from './StatementChangeNotice.js';
 
 function downloadReceipt(batch: UploadBatch) {
   const url = URL.createObjectURL(
@@ -45,9 +47,19 @@ export function UploadHistory() {
   const [status, setStatus] = useState<UploadHistoryFilters['status']>('all');
   const [page, setPage] = useState(0);
   const heading = useRef<HTMLDivElement>(null);
-  const undo = useUndoUpload();
+  const change = useChangeStatements();
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<UploadUndoResult | null>(null);
+  const [outcome, setOutcome] = useState<{
+    result: StatementChangeResult;
+    action: 'undo' | 'put-back';
+  } | null>(null);
+  const run = (next: { action: 'undo' | 'put-back'; batchId: string }) =>
+    change.mutate(next, {
+      onSuccess: (result) => {
+        setConfirming(null);
+        setOutcome({ result, action: next.action });
+      },
+    });
   const history = useQuery({
     queryKey: ['upload-history', page, deferredSearch, status],
     queryFn: () => getUploadHistory({ page, search: deferredSearch, status }),
@@ -55,19 +67,19 @@ export function UploadHistory() {
     refetchOnMount: 'always',
   });
   return (
-    <section className="space-y-5" aria-label="Upload history">
+    <section className="space-y-5" aria-label="Import history">
       <div ref={heading}>
-        <h2 className="text-xl font-semibold tracking-tight">Upload receipts</h2>
+        <h2 className="text-xl font-semibold tracking-tight">Uploads and removed statements</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          See what arrived, what was already present, and which files were rejected, and undo an
-          upload that was a mistake.
+          See what each upload brought in. Undo an upload that was a mistake, or put statements you
+          removed back.
         </p>
       </div>
       <Notice tone="info" title="Receipts confirm file handling, not a completed rebuild">
         <p className="mt-1">
           Historical rebuild outcomes and original first-import times were not saved. Files copied
-          directly to the server have no browser upload receipt; use Statement sources to trace
-          their current records.
+          into the folders by hand have no receipt; find them in the Statement explorer, where you
+          can remove any file. Removing one adds a receipt here, so you can put it back.
         </p>
       </Notice>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
@@ -130,6 +142,11 @@ export function UploadHistory() {
       )}
       {history.data != null && (
         <>
+          {change.error && !confirming && (
+            <Notice tone="error" title="Nothing was put back">
+              {change.error.message}
+            </Notice>
+          )}
           {history.data.unreadableCount > 0 && (
             <Notice tone="warning" role="alert" title="Some saved receipts need attention">
               {history.data.unreadableCount} upload receipt
@@ -137,29 +154,7 @@ export function UploadHistory() {
               files were not changed. Check the staging folder for incomplete or invalid manifests.
             </Notice>
           )}
-          {outcome && (
-            <Notice
-              tone={outcome.rebuild.committed ? 'success' : 'error'}
-              title={
-                outcome.rebuild.committed
-                  ? `Upload undone: ${countLabel(outcome.removed.length, 'file')} taken out`
-                  : 'The upload was not undone, because the rebuild failed'
-              }
-            >
-              {outcome.rebuild.committed
-                ? `The history now has ${outcome.rebuild.totalTransactions.toLocaleString()} records.`
-                : `The files were put back. ${outcome.rebuild.failedFiles.map((file) => `${file.path}: ${file.error}`).join(' ')}`}
-              {outcome.kept.length > 0 && (
-                <ul className="mt-1 list-disc pl-5">
-                  {outcome.kept.map((file) => (
-                    <li key={file.path}>
-                      Kept {file.path}. {file.reason}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Notice>
-          )}
+          {outcome && <StatementChangeNotice result={outcome.result} action={outcome.action} />}
           <div className="space-y-3">
             {history.data.entries.map((batch) => {
               const count = (value: string) =>
@@ -175,7 +170,10 @@ export function UploadHistory() {
                       <div className="min-w-0">
                         <h3 className="font-semibold">{formatEvidenceDate(batch.stagedAt)}</h3>
                         <p className="mt-1 break-all text-xs text-muted-foreground">
-                          Receipt {batch.batchId} · {batch.sourceFileCount} files received
+                          Receipt {batch.batchId} ·{' '}
+                          {batch.source === 'removal'
+                            ? `${batch.files[0]?.destinationPath ?? 'a statement'}, removed in the app`
+                            : `${countLabel(batch.sourceFileCount, 'file')} received`}
                         </p>
                       </div>
                     </div>
@@ -190,28 +188,43 @@ export function UploadHistory() {
                           size="sm"
                           aria-label={`Undo the upload from ${formatEvidenceDate(batch.stagedAt)}`}
                           onClick={() => {
-                            undo.reset();
+                            change.reset();
                             setConfirming(batch.batchId);
                           }}
                         >
                           <Undo2 className="mr-1.5 h-4 w-4" />
-                          Undo this upload…
+                          {batch.source === 'removal' ? 'Remove again…' : 'Undo this upload…'}
+                        </Button>
+                      )}
+                      {batch.undoneAt && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={change.isPending}
+                          aria-label={`Put back the statements from ${formatEvidenceDate(batch.stagedAt)}`}
+                          onClick={() => {
+                            setOutcome(null);
+                            run({ action: 'put-back', batchId: batch.batchId });
+                          }}
+                        >
+                          <Redo2 className="mr-1.5 h-4 w-4" />
+                          {change.isPending ? 'Working…' : 'Put back'}
                         </Button>
                       )}
                     </div>
                   </div>
                   {batch.undoneAt && (
                     <p className="mt-3 text-sm text-muted-foreground">
-                      Undone {formatEvidenceDate(batch.undoneAt)}. Its statements are no longer
-                      imported; copies stay in staging/{batch.batchId}/files.
+                      Taken out {formatEvidenceDate(batch.undoneAt)}. Not in your account folders or
+                      your history now. “Put back” restores the same files.
                     </p>
                   )}
                   {confirming === batch.batchId && (
                     <Notice
                       className="mt-4"
-                      tone={undo.error ? 'error' : 'warning'}
+                      tone={change.error ? 'error' : 'warning'}
                       title={
-                        undo.error
+                        change.error
                           ? 'The upload was not undone'
                           : `Take ${countLabel(count('promoted'), 'file')} out again and rebuild?`
                       }
@@ -219,22 +232,15 @@ export function UploadHistory() {
                         <>
                           <Button
                             size="sm"
-                            disabled={undo.isPending}
-                            onClick={() =>
-                              undo.mutate(batch.batchId, {
-                                onSuccess: (result) => {
-                                  setConfirming(null);
-                                  setOutcome(result);
-                                },
-                              })
-                            }
+                            disabled={change.isPending}
+                            onClick={() => run({ action: 'undo', batchId: batch.batchId })}
                           >
-                            {undo.isPending ? 'Undoing…' : 'Undo upload'}
+                            {change.isPending ? 'Undoing…' : 'Undo upload'}
                           </Button>
                           <Button
                             size="sm"
                             variant="outline"
-                            disabled={undo.isPending}
+                            disabled={change.isPending}
                             onClick={() => setConfirming(null)}
                           >
                             Cancel
@@ -242,12 +248,14 @@ export function UploadHistory() {
                         </>
                       }
                     >
-                      {undo.error
-                        ? `${undo.error.message} Your statements are as they were.`
-                        : 'Their transactions leave the history. Corrections you made to them are kept and apply again if you import the files later. Files you changed since, or uploaded again, stay.'}
+                      {change.error
+                        ? `${change.error.message} Your statements are as they were.`
+                        : 'The files leave your account folders and their transactions leave the history. You can put them back here at any time, and your corrections then apply again. Files you changed since, or uploaded again, stay.'}
                     </Notice>
                   )}
-                  <div className="mt-4 flex flex-wrap gap-3 text-xs">
+                  <div
+                    className={`mt-4 flex-wrap gap-3 text-xs ${batch.source === 'removal' ? 'hidden' : 'flex'}`}
+                  >
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       {count('promoted')} new files stored

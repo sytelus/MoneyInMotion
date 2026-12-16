@@ -1,13 +1,23 @@
+# One batch of updates a month, instead of a pull request per package.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
-      development-tooling:
-        dependency-type: development
+      npm-updates:
+        patterns: ['*']
+    ignore:
+      # Migrations of their own, with nothing this app needs yet.
+      - dependency-name: tailwindcss
+        update-types: ['version-update:semver-major']
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      github-actions:
+        patterns: ['*']

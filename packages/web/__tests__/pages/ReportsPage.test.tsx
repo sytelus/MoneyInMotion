@@ -59,6 +59,8 @@ beforeEach(() => {
   });
 });
 
+vi.mock('../../src/components/settings/BackupReminder.js', () => ({ BackupReminder: () => null }));
+
 describe('Reports overview', () => {
   it('opens with the latest available period, meaningful credits and exact drill-down scopes', () => {
     renderPage();

@@ -12,7 +12,9 @@ export interface UploadBatch {
   stagedAt: string;
   sourceFileCount: number;
   files: StagedFileResult[];
-  /** When the upload's statements were taken out again, if they were. */
+  /** An upload, or one file the user removed in the app. */
+  source?: 'upload' | 'removal';
+  /** Set while its statements are taken out of the account folders. */
   undoneAt?: string;
 }
 export interface UploadHistory {
@@ -51,15 +53,30 @@ export function getUploadHistory(filters: UploadHistoryFilters): Promise<UploadH
   );
 }
 
-export interface UploadUndoResult {
-  removed: string[];
+export interface StatementChangeResult {
+  batchId: string;
+  /** Statements taken out or put back. */
+  changed: string[];
   kept: Array<{ path: string; reason: string }>;
   rebuild: SnapshotBuildResponse;
 }
 
-/** Take an upload's statements out of the account folders again and rebuild. */
-export function undoUpload(batchId: string): Promise<UploadUndoResult> {
-  return request(`/api/import/history/${encodeURIComponent(batchId)}/undo`, { method: 'POST' });
+export type StatementChange =
+  | { action: 'undo' | 'put-back'; batchId: string }
+  /** `path` is below `Statements/`, as the explorer lists it. */
+  | { action: 'remove'; path: string };
+
+/** Take statements out of the account folders, or put them back, and rebuild. */
+export function changeStatements(change: StatementChange): Promise<StatementChangeResult> {
+  return change.action === 'remove'
+    ? request('/api/import/files/remove', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: change.path }),
+      })
+    : request(`/api/import/history/${encodeURIComponent(change.batchId)}/${change.action}`, {
+        method: 'POST',
+      });
 }
 
 export interface DisconnectedAccountFolder {

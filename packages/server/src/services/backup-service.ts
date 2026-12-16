@@ -283,8 +283,20 @@ export class BackupService {
       destination: this.config.userDataPath,
       defaultName: `${prefix}<datetime>.zip`,
       backups,
+      dataChangedAt: this.dataChangedAt(),
       maxArchiveBytes: MAX_BACKUP_BYTES,
     };
+  }
+
+  /** When the history or rules were last saved, or null when there are none yet. */
+  private dataChangedAt(): string | null {
+    const times = ['LatestMerged.json', 'LatestMergedEdits.json'].flatMap(
+      (name) =>
+        fs.statSync(path.join(this.config.mergedDir, name), { throwIfNoEntry: false })?.mtime ?? [],
+    );
+    return times.length
+      ? new Date(Math.max(...times.map((time) => time.getTime()))).toISOString()
+      : null;
   }
 
   downloadPath(name: string): string {

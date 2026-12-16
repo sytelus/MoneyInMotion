@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ScopeType, editValue, type Transactions } from '@moneyinmotion/core';
+import { useLoadedSuggestions } from '../../api/review.js';
 import { addQuickRule } from '../../lib/record-rules.js';
 import {
   acceptAsIs,
@@ -15,6 +16,7 @@ import { ReportPanel } from '../reports/ReportPanel.js';
 import { Button } from '../ui/button.js';
 import { Input } from '../ui/input.js';
 import { Pagination } from '../ui/pagination.js';
+import { SuggestionFile } from './SuggestionFile.js';
 import type { ReviewActions } from './useReviewActions.js';
 
 const PAGE_SIZE = 25;
@@ -31,7 +33,11 @@ export function CategoryReview({
   const [page, setPage] = useState(0);
   /** What the user typed or unticked, by merchant; everything else follows the suggestion. */
   const [edits, setEdits] = useState<Record<string, { text?: string; checked?: boolean }>>({});
-  const merchants = useMemo(() => merchantsToCategorize(transactions), [transactions]);
+  const loaded = useLoadedSuggestions().data;
+  const merchants = useMemo(
+    () => merchantsToCategorize(transactions, loaded),
+    [transactions, loaded],
+  );
   const categories = useMemo(
     () =>
       [
@@ -74,7 +80,7 @@ export function CategoryReview({
   return (
     <ReportPanel
       title="Merchants without a category"
-      description={`${countLabel(merchants.length, 'merchant')}, ${suggested.toLocaleString()} with a suggestion based on the categories you already use. Suggestions come first, then the largest amounts. Saving covers each merchant’s future imports too.`}
+      description={`${countLabel(merchants.length, 'merchant')}, ${suggested.toLocaleString()} with a suggestion. Suggestions come first, then the largest amounts. Saving covers each merchant’s future imports too.`}
       action={
         <Input
           aria-label="Find a merchant"
@@ -88,6 +94,7 @@ export function CategoryReview({
         />
       }
     >
+      <SuggestionFile merchants={merchants} loadedCount={loaded?.length ?? 0} />
       <datalist id="review-categories">
         {categories.map((category) => (
           <option key={category} value={category} />
@@ -145,7 +152,7 @@ export function CategoryReview({
                   />
                   {item.suggestion && (
                     <span className="mt-1 block text-xs text-muted-foreground">
-                      Suggested: {item.suggestion.reason}
+                      Suggested{item.suggestion.reason && `: ${item.suggestion.reason}`}
                     </span>
                   )}
                 </td>

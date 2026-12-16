@@ -81,7 +81,7 @@ export function SourceInventory({ transactions }: { transactions: Transactions }
           </p>
           <p>
             File timestamps come from the filesystem and may change when files are copied. They are
-            not verified first-import times. Upload history separately records browser receipt
+            not verified first-import times. Import history separately records browser receipt
             times.
           </p>
           <p>

@@ -156,7 +156,8 @@ ZIP backups from Settings.
    folder names before sending anything, stores only new content (deduplicated
    by SHA-256), rebuilds, and reports exactly what happened to each file. Its
    other tabs show which statements are missing, the statement folders on disk, the transactions imported
-   from each file, and past uploads, which you can undo. **Rebuild transactions** rereads
+   from each file, and past uploads.
+   You can undo an upload, remove any stored file, and put it back. **Rebuild transactions** rereads
    everything after you add or delete files directly.
 3. **Overview:** income, spending and savings for a period (the latest month
    with data by default, or any month, the latest year, all dates, or custom

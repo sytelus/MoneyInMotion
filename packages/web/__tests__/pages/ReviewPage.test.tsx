@@ -44,6 +44,14 @@ function snapshot() {
   return collection.serialize();
 }
 
+vi.mock('../../src/components/settings/BackupReminder.js', () => ({ BackupReminder: () => null }));
+vi.mock('../../src/api/review.js', () => ({
+  useLoadedSuggestions: () => ({
+    data: [{ merchant: 'books', path: ['Fun'], reason: 'from a file' }],
+  }),
+  useSaveSuggestions: () => ({ isPending: false }),
+}));
+
 describe('Review page', () => {
   it('lists statements that don’t add up, and payments spread as estimates', () => {
     useTransactionsMock.mockReturnValue({ data: snapshot(), isLoading: false, error: null });
@@ -100,7 +108,8 @@ describe('Review page', () => {
       </MemoryRouter>,
     );
     const table = screen.getByRole('region', { name: 'Merchants without a category' });
-    // "Grocery" comes with a suggestion and is ticked; "Books" needs an answer.
+    // Both come with a suggestion, "Books" from a loaded file; any can be changed.
+    expect(within(table).getByLabelText('Category for Books')).toHaveValue('Fun');
     expect(within(table).getByLabelText('Include Grocery')).toBeChecked();
     fireEvent.click(within(table).getByLabelText('Include Grocery'));
     fireEvent.change(within(table).getByLabelText('Category for Books'), {

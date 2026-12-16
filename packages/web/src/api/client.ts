@@ -118,7 +118,7 @@ async function readApiErrorMessage(response: Response): Promise<string> {
 /**
  * Thin wrapper around `fetch` that throws on non-OK responses and parses JSON.
  */
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+export async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${BASE_URL}${path}`, {
     headers: {
       'Content-Type': 'application/json',

@@ -48,8 +48,15 @@ export interface MerchantToCategorize {
   suggestion: CategorySuggestion | null;
 }
 
-/** Merchants with uncategorized spending: suggestions first, then by amount. */
-export function merchantsToCategorize(transactions: Transactions): MerchantToCategorize[] {
+/**
+ * Merchants with uncategorized spending: suggestions first, then by amount.
+ * Suggestions loaded from a file win over the ones worked out here.
+ */
+export function merchantsToCategorize(
+  transactions: Transactions,
+  loaded: ReadonlyArray<CategorySuggestion & { merchant: string }> = [],
+): MerchantToCategorize[] {
+  const fromFile = new Map(loaded.map((item) => [item.merchant.toLowerCase(), item]));
   const { uncategorized } = reviewTests(transactions);
   const suggester = categorySuggesterOf(transactions);
   const categorized = new Set<string>();
@@ -67,7 +74,8 @@ export function merchantsToCategorize(transactions: Transactions): MerchantToCat
         spending: 0,
         mixed: categorized.has(key),
         // An order's items are products; their names say nothing about a merchant.
-        suggestion: tx.requiresParent ? null : suggester.suggest(merchantName(tx)),
+        suggestion:
+          fromFile.get(key) ?? (tx.requiresParent ? null : suggester.suggest(merchantName(tx))),
       };
       merchants.set(key, merchant);
     }

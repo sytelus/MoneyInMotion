@@ -19,7 +19,9 @@ const manifestSchema = z.object({
   stagedAt: z.string().datetime(),
   sourceFileCount: z.number().int().nonnegative(),
   files: z.array(fileSchema).max(200),
-  /** Set when the upload's statements were taken out again (import-undo-service). */
+  /** A browser upload, or one file the user removed in the app (statement-removal-service). */
+  source: z.enum(['upload', 'removal']).default('upload'),
+  /** Set while the batch's statements are taken out of the account folders. */
   undoneAt: z.string().datetime().optional(),
 });
 export type UploadManifest = z.infer<typeof manifestSchema>;

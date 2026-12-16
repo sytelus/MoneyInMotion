@@ -16,6 +16,7 @@ import {
 } from '../components/review/RecordReview.js';
 import { useReviewActions, type ReviewActions } from '../components/review/useReviewActions.js';
 import { StatementCheck } from '../components/transactions/StatementCheck.js';
+import { BackupReminder } from '../components/settings/BackupReminder.js';
 import { Button, buttonClassName } from '../components/ui/button.js';
 import { Notice } from '../components/ui/notice.js';
 import { Pagination } from '../components/ui/pagination.js';
@@ -53,6 +54,7 @@ export function ReviewPage() {
             </p>
           </div>
         </div>
+        <BackupReminder />
         {isLoading && <p role="status">Checking your transactions…</p>}
         {error && (
           <Notice

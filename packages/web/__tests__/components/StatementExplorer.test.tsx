@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { StatementExplorer } from '../../src/components/importing/StatementExplorer.js';
@@ -35,7 +35,12 @@ const show = (url = '/imports?tab=files') =>
       <StatementExplorer transactions={null} />
     </MemoryRouter>,
   );
+vi.mock('../../src/components/importing/RemoveStatement.js', () => ({
+  RemoveStatement: () => null,
+}));
+
 describe('Statement explorer', () => {
+  afterEach(() => vi.unstubAllGlobals());
   it('restores file filters from a bookmarked or back-navigation URL', async () => {
     inventoryMock.mockResolvedValue({ entries, truncated: false, unreadableFolders: 0 });
     show('/imports?tab=files&folder=Bank&fileSearch=notes&fileStatus=ignored&fileSort=size');
@@ -51,6 +56,8 @@ describe('Statement explorer', () => {
     inventoryMock.mockResolvedValue({ entries, truncated: false, unreadableFolders: 0 });
   });
   it('navigates a real folder hierarchy and shows actual counts, including root files', async () => {
+    // A narrow screen: the size and date columns are hidden.
+    vi.stubGlobal('matchMedia', undefined);
     show();
     const tree = await screen.findByRole('navigation', { name: 'Statement folders' });
     expect(within(tree).getByRole('button', { name: 'Statements · 4 files' })).toBeInTheDocument();

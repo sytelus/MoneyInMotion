@@ -74,8 +74,11 @@ push and pull request:
 - **Windows:** the launcher's `--help`, typecheck, tests, build, the smoke
   test, and Playwright.
 
-Dependabot ([`.github/dependabot.yml`](../.github/dependabot.yml)) proposes
-npm updates weekly and GitHub Actions updates monthly. `.nvmrc` pins Node 24.
+Dependabot ([`.github/dependabot.yml`](../.github/dependabot.yml)) opens one
+pull request a month with every npm update and one for GitHub Actions, except
+new major versions of Tailwind and TypeScript, which are migrations of their
+own. After a `ts-md5` or Papaparse update, rebuild a copy of real data and
+check that every transaction ID is unchanged: rules refer to them. `.nvmrc` pins Node 24.
 
 ## Conventions
 
@@ -116,7 +119,7 @@ The [code map](architecture.md#code-map) shows where each kind of code lives.
   (`playwright.config.ts`; `e2e/teardown.ts` removes the folder afterwards).
   It creates accounts, uploads `e2e/fixtures/statements`, checks the Overview
   figures, saves an income decision and reloads, sets a merchant's category
-  and undoes it, undoes the upload, and creates a backup. Run
+  and undoes it, undoes the upload and puts it back, and creates a backup. Run
   `npx playwright install chromium` once per machine. Add a step only when a
   workflow spans pages or depends on the real server; everything else belongs
   in Vitest.

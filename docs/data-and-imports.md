@@ -20,6 +20,7 @@ server process serves one username.
 └── Merged/
     ├── LatestMerged.json          rebuildable snapshot
     ├── LatestMergedEdits.json     corrections and rules: the precious file
+    ├── CategorySuggestions.json   loaded category suggestions, until used
     └── LatestMergedEdits.<UTC yyyyMMddHHmmssffff>.json   earlier edits files
 ```
 
@@ -104,18 +105,27 @@ accounts are kept for both.
 **Result:** the response separates file handling (received, new, duplicate,
 rejected) from the rebuild (previous and new record counts, failed sources,
 rules processed, unavailable rule targets). Record counts include order
-parents and children, so they are not spending totals. **Upload history**
+parents and children, so they are not spending totals. **Import history**
 lists retained manifests, and each receipt can be downloaded as JSON.
 
-**Undo an upload** (Upload history, `services/import-undo-service.ts`) takes
-the files it stored out of the account folders again and rebuilds. Nothing is
-lost: the upload's own copies stay in `staging/<batch>/files`. A file stays in
-place, with the reason shown, when it was changed since, its staging copy is
-missing or damaged, or a later upload contained the same file. If the rebuild
-fails, every file is put back. Rules that name the removed transactions are
-kept and apply again if the files are imported later. The receipt records when
-it was undone. Files copied into the folders by hand have no receipt: delete
-them yourself and rebuild.
+**Take statements out, and put them back**
+(`services/statement-removal-service.ts`). It makes no difference whether a
+file was uploaded or copied in by hand:
+
+- **Undo this upload** in Import history takes out every file an upload stored.
+- **Remove file…** in the Statement explorer takes out any one stored file. The
+  app first copies it to `staging/<batch>/files` and adds a receipt.
+- **Put back** in Import history returns the same bytes to the same place.
+
+Each one rebuilds, so the transactions leave and return with their files, and
+corrections that name them apply again when they return. If the rebuild fails,
+every file goes back to where it was. `undoneAt` in the manifest means the
+batch is currently taken out; `source` is `removal` for a file removed in the
+explorer. A file stays in place, with the reason shown, when it was changed
+since the upload, its staging copy is missing or damaged, or a later upload
+contained the same file. **Put back** never replaces a file that is there.
+Deleting a file in your file manager and choosing **Rebuild** works too, but
+then the app has no copy to put back.
 
 ## Rebuild
 

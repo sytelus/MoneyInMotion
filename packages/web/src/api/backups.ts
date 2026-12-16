@@ -6,6 +6,8 @@ export interface BackupList {
   defaultName: string;
   maxArchiveBytes: number;
   backups: Array<{ name: string; sizeBytes: number; modifiedAt: string }>;
+  /** When the history or rules were last saved. */
+  dataChangedAt: string | null;
 }
 export interface BackupSummary {
   createdAt: string;
