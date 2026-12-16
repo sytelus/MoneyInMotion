@@ -4,6 +4,10 @@
  * Handles Amazon order CSV exports with item subtotal detection,
  * order total extraction, attribute handling, and status filtering.
  *
+ * Also reads Amazon's refunds report, recognized by its "Refund Amount"
+ * column: each completed refund is a record of its own that matches the credit
+ * on a card. The returns report has no amounts, so it adds no records.
+ *
  * @module
  */
 
@@ -24,13 +28,45 @@ export class AmazonOrdersParser extends StatementParserBase {
   }
 
   protected getTransactionProperties(): ParsedRow[] {
-    return this.parsedRows;
+    return this.parsedRows.filter(
+      (row) =>
+        // What Amazon writes in place of rows when a report is empty.
+        !/^no data found/i.test(row['order id'] ?? '') &&
+        // The returns report: what was sent back and why, without money.
+        !('return date' in row && !('refund amount' in row)),
+    );
+  }
+
+  /** A row of the refunds report. Its amount includes the tax given back, as the card's credit does. */
+  private setRefundAttributes(importedValues: ImportedValues, attrs: Record<string, string>): void {
+    const orderId = attrs['order id'] ?? '';
+    const tax = attrs['refund tax amount'];
+    const total =
+      this.parseAmount(attrs['refund amount'] ?? '') +
+      (isNullOrWhitespace(tax) ? 0 : this.parseAmount(tax!));
+    importedValues.amount = Math.round(total * 100) / 100;
+    importedValues.transactionDate = this.parseDateValue(attrs['refund date'] ?? '');
+    importedValues.transactionReason = TransactionReason.Return;
+    importedValues.lineItemType = LineItemType.None;
+    importedValues.instituteReference = `Refund|${orderId}`;
+    importedValues.entityId = attrs['asin/isbn'] ?? null;
+    importedValues.subAccountName = attrs['buyer name'] || null;
+    // Left empty so that the refund follows the category of the item it reverses.
+    importedValues.providerCategoryName = null;
+    if (isNullOrWhitespace(importedValues.entityName)) {
+      importedValues.entityName = `Amazon refund, Order# ${orderId}`;
+      importedValues.entityNameNormalized = importedValues.entityName;
+    }
   }
 
   protected override setCalculatedAttributes(importedValues: ImportedValues): void {
     super.setCalculatedAttributes(importedValues);
 
     const attrs = importedValues.providerAttributes ?? {};
+    if ('refund amount' in attrs) {
+      this.setRefundAttributes(importedValues, attrs);
+      return;
+    }
 
     // Override transaction date with shipment date if available
     const shipmentDateString = attrs['shipment date'];
@@ -93,6 +129,10 @@ export class AmazonOrdersParser extends StatementParserBase {
 
   protected override validateImportedValues(importedValues: ImportedValues): boolean {
     const attrs = importedValues.providerAttributes ?? {};
+
+    // A refund that is pending or was cancelled hasn't moved any money.
+    if ('refund amount' in attrs)
+      return (attrs['refund condition'] || 'completed').toLowerCase() === 'completed';
 
     // Amazon renamed column "shipment/order condition" to "order status"
     const shippingStatus = (

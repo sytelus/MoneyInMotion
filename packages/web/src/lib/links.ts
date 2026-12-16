@@ -33,7 +33,7 @@ export interface LinkCandidate {
   gap: number;
 }
 
-/** Every unused charge that could have paid for an order from each order account. */
+/** Every unused charge (or, for a refund, credit) that could belong to an order from each order account. */
 export class ChargeFinder {
   private readonly charges = new Map<string, Transaction[]>();
 
@@ -57,7 +57,6 @@ export class ChargeFinder {
       list = [...this.transactions.topLevelTransactions].filter(
         (tx) =>
           !tx.requiresParent &&
-          tx.amount < 0 &&
           !isDerivedRecord(tx) &&
           !duplicates.has(tx.id) &&
           // One side of a transfer isn't the purchase itself; the other side is.
@@ -73,6 +72,7 @@ export class ChargeFinder {
   /** Closest amount first, then closest date. */
   candidates(order: Transaction, maxDays: number, maxGap: number): LinkCandidate[] {
     return this.chargesFor(order.accountId)
+      .filter((record) => (order.amount > 0 ? record.amount > 0 : record.amount < 0))
       .map((record) => ({
         record,
         days: daysApart(record, order),

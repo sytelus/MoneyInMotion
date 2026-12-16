@@ -110,7 +110,7 @@ export function OrderReview({ transactions, actions }: SectionProps) {
   return (
     <ReportPanel
       title="Orders without a charge"
-      description="Amazon and Etsy orders that no imported payment explains. They aren’t counted as spending."
+      description="Amazon and Etsy orders and refunds that no imported payment or credit explains. They aren’t counted."
     >
       {links.length > 0 && (
         <>

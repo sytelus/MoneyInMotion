@@ -115,8 +115,8 @@ punctuation), and using that account's own name tags.
   order identifier (for Amazon, order ID plus carrier and tracking, so each
   shipment is its own order; for Etsy, the receipt ID). More than one such
   order record is an error.
-- An order attaches to a charge in a non-order account whose name contains one
-  of the order account's name tags. A charge parents at most one order, and a
+- An order attaches to a charge, and a store refund to a credit, in a non-order
+  account whose name contains one of the order account's name tags. A charge parents at most one order, and a
   charge that already has children is not reused.
 
 Links the user made (`link` rules) are applied before anything else: an order
@@ -126,7 +126,8 @@ transfer the user unlinked is left out of automatic matching.
 Exact amount-and-date pairs are settled first, for all orders; when several
 charges match an order exactly, the first in import order wins. The fallback
 then tolerates an amount difference of at most one currency unit and a date
-difference of at most two days. It ranks every candidate pair across all
+difference of at most two days; a refund with the exact amount may be up to seven
+days away, because cards post refunds late. It ranks every candidate pair across all
 remaining orders by amount difference, then date distance, then IDs, and
 assigns the best pair first, so the order in which orders are seen never
 decides the match.

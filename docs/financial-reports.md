@@ -83,7 +83,9 @@ Amounts are USD; see [Foreign currency](#foreign-currency).
 reverses: same merchant, on or before the refund, within two years (730
 days), with enough unrefunded amount left. An exact amount wins, then the
 nearest date, then the ID. Several partial refunds may share one charge but
-never exceed it, and order details already under a payment are skipped. The
+never exceed it. Order details already under a payment are skipped, except an
+Amazon item's refund: its report names the order and the product, so it links to
+exactly that item, even when tax makes it larger than the item's price. The
 links are used to:
 
 - count the refund **on the charge's date**: a return months later lowers the

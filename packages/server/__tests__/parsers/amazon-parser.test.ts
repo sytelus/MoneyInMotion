@@ -399,4 +399,28 @@ describe('AmazonOrdersParser', () => {
       expect(values[0]!.entityName).toContain('Shipment# UPS-123');
     });
   });
+
+  it('reads completed refunds with their tax, and nothing from empty or returns reports', () => {
+    const header =
+      'Order ID,Order Date,Title,Category,ASIN/ISBN,Refund Date,Refund Condition,Refund Amount,Refund Tax Amount,Buyer Name';
+    const rows = (csv: string) => new AmazonOrdersParser(csv).getTransactionImportedValues();
+    expect(
+      rows(
+        `${header}\nORD-1,01/02/24,Lamp,Home,B1,01/20/24,Completed,$11.18,$0.93,Sam Lee\nORD-2,01/02/24,Desk,Home,B2,01/21/24,Pending,$50.00,$0.00,Sam Lee\n`,
+      ),
+    ).toMatchObject([
+      {
+        amount: 12.11,
+        transactionDate: '2024-01-20T00:00:00.000Z',
+        entityName: 'Lamp',
+        entityId: 'B1',
+        transactionReason: TransactionReason.Return,
+        subAccountName: 'Sam Lee',
+      },
+    ]);
+    expect(rows(`${header}\nNo data found for this time period\n`)).toEqual([]);
+    expect(
+      rows('Order ID,Title,ASIN/ISBN,Return Date,Return Reason\nORD-1,Lamp,B1,01/15/24,Broken\n'),
+    ).toEqual([]);
+  });
 });

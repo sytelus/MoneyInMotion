@@ -172,6 +172,13 @@ export interface RefundLinks {
   refundsOf: Map<string, string[]>;
 }
 
+/** Which item of which order a store's record is about; an order and its refund share it. */
+function orderItemKey(tx: Transaction): string | null {
+  const order = tx.providerAttributes?.['order id'];
+  const item = tx.providerAttributes?.['asin/isbn'];
+  return order && item ? `${order}\u0001${item}` : null;
+}
+
 function merchantKey(tx: Transaction): string {
   return tx.displayEntityNameNormalized.trim().toLowerCase();
 }
@@ -182,7 +189,8 @@ function merchantKey(tx: Transaction): string {
  * days, with enough remaining amount. Exact amounts win, then the nearest
  * date, then ID, so results are deterministic. Several partial refunds can
  * link to one charge, but never more than the charge's amount in total.
- * Order details that already sit under a payment are skipped.
+ * Order details that already sit under a payment are skipped, except an item's
+ * refund, which names the order and the item it reverses.
  */
 export function linkRefunds(
   rows: readonly Transaction[],
@@ -190,8 +198,16 @@ export function linkRefunds(
 ): RefundLinks {
   const charges = new Map<string, Transaction[]>();
   const refunds: Transaction[] = [];
+  const boughtItems = new Map<string, string>();
+  const itemRefunds: Transaction[] = [];
   for (const tx of rows) {
-    if (kindOf(tx) !== 'spending' || tx.parentId) continue;
+    if (kindOf(tx) !== 'spending') continue;
+    if (tx.parentId) {
+      const item = orderItemKey(tx);
+      if (item && tx.correctedAmount < 0) boughtItems.set(item, tx.id);
+      else if (item && tx.correctedAmount > 0) itemRefunds.push(tx);
+      continue;
+    }
     if (tx.correctedAmount < 0) {
       const list = charges.get(merchantKey(tx)) ?? [];
       list.push(tx);
@@ -204,6 +220,15 @@ export function linkRefunds(
   refunds.sort((a, b) => time(a) - time(b) || a.id.localeCompare(b.id));
   const remaining = new Map<string, number>();
   const links: RefundLinks = { chargeOf: new Map(), refundsOf: new Map() };
+  const link = (refundId: string, chargeId: string) => {
+    links.chargeOf.set(refundId, chargeId);
+    links.refundsOf.set(chargeId, [...(links.refundsOf.get(chargeId) ?? []), refundId]);
+  };
+  // The amount may exceed the item's price: it includes tax and shipping.
+  for (const refund of itemRefunds) {
+    const charge = boughtItems.get(orderItemKey(refund)!);
+    if (charge) link(refund.id, charge);
+  }
   for (const refund of refunds) {
     const refundTime = time(refund);
     const amount = refund.correctedAmount;
@@ -226,8 +251,7 @@ export function linkRefunds(
     }
     if (!best) continue;
     remaining.set(best.id, (remaining.get(best.id) ?? -best.correctedAmount) - amount);
-    links.chargeOf.set(refund.id, best.id);
-    links.refundsOf.set(best.id, [...(links.refundsOf.get(best.id) ?? []), refund.id]);
+    link(refund.id, best.id);
   }
   return links;
 }

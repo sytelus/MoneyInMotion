@@ -556,3 +556,36 @@ describe('store type', () => {
     });
   });
 });
+
+it('gives a card credit the item and category of the store refund behind it', () => {
+  const item = { 'order id': 'O1', 'asin/isbn': 'B1' };
+  const refund = { account: 'orders' as const, reason: TransactionReason.Return, attributes: item };
+  const transactions = snapshot([
+    { date: '2024-01-02', amount: -22, name: 'AMAZON 1' },
+    { account: 'orders', date: '2024-01-02', amount: -22, name: 'Order 1', order: 'o1' },
+    {
+      account: 'orders',
+      date: '2024-01-02',
+      amount: -22,
+      name: 'Item lamp',
+      order: 'o1',
+      attributes: item,
+      category: ['Home'],
+    },
+    // Tax makes the refund larger than the item; the card posts it days later.
+    { date: '2024-01-26', amount: 24, name: 'AMAZON REFUND', reason: TransactionReason.Return },
+    { ...refund, date: '2024-01-20', amount: 24, name: 'Lamp' },
+    // Too far from the credit to match: offered as a possible link, never counted.
+    { date: '2024-03-14', amount: 10, name: 'AMAZON CREDIT', reason: TransactionReason.Return },
+    { ...refund, date: '2024-03-10', amount: 9.5, name: 'Lamp part' },
+  ]);
+  const lamp = [...transactions.allParentChildTransactions].find((tx) => tx.entityName === 'Lamp')!;
+  expect(transactions.getTransaction(lamp.parentId!)!.entityName).toBe('AMAZON REFUND');
+  expect(spendingCategory(transactions, lamp)).toBe('Home');
+  expect(
+    buildFinancialReport(transactions, { from: '', to: '', account: '' }).cashFlow.spending,
+  ).toBe(22 - 24 - 10);
+  expect(unmatchedOrders(transactions).links).toMatchObject([
+    { order: { entityName: 'Lamp part' }, candidate: { record: { entityName: 'AMAZON CREDIT' } } },
+  ]);
+});

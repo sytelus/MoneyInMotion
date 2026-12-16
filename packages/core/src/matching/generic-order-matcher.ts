@@ -20,6 +20,11 @@ import { isMissingAmountTolerable, addAdjustmentChild } from './generic-tx-match
 
 const IMPORT_INFO_ID = 'CreatedBy.GenericOrderMatcher';
 
+/** How far an order's date may be from its charge. */
+const ORDER_DAYS = 2;
+/** Cards post a refund days after the store reports it; the amount must then be exact. */
+const REFUND_DAYS = 7;
+
 /**
  * Build a key for non-line-item indexing: `"amount|date"`.
  *
@@ -133,7 +138,8 @@ export class GenericOrderMatcher implements ParentChildMatch {
       }
     }
 
-    // Pass 2: amount within 1 and date within 2 days, best pair first across
+    // Pass 2: amount within 1 and date within 2 days (for a refund, also the
+    // exact amount within 7 days), best pair first across
     // all remaining orders: smallest amount difference, then nearest date,
     // then IDs, so the result doesn't depend on which order is seen first.
     const fuzzyParents = [...nonLineitemParents.values()]
@@ -152,7 +158,8 @@ export class GenericOrderMatcher implements ParentChildMatch {
         const amountDelta = Math.abs(parent.amount - order.amount);
         if (amountDelta > 1) continue;
         const daysDelta = daysBetween(date, orderDate);
-        if (daysDelta <= 2) {
+        const exactRefund = order.amount > 0 && amountDelta < 0.005;
+        if (daysDelta <= (exactRefund ? REFUND_DAYS : ORDER_DAYS)) {
           candidates.push({ order, parent, amountDelta, daysDelta });
         }
       }

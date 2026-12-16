@@ -5,9 +5,6 @@ a schedule. Add items when real use shows a need.
 
 ## Product goals not yet implemented
 
-- [ ] **Amazon refund/return reports.** `Statements/Amazon-returns` has no
-      `AccountConfig.json` and no parser, so those files aren't imported. Card
-      refunds are already linked to their charges.
 - [ ] **Statements in another currency:** convert them with a confirmed rate
       lookup by date ([plan](docs/financial-reports.md#foreign-currency)).
       Decide on a rate source first.

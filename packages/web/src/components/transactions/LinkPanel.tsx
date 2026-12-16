@@ -33,6 +33,8 @@ export function LinkPanel({
   const { actions, status } = useReviewActions();
   const [choosing, setChoosing] = useState(false);
   const order = isOrder(transaction);
+  const [item, target] =
+    order && transaction.amount > 0 ? ['refund', 'credit'] : ['order', 'charge'];
   const transfer = !order && canBeTransfer(transactions, transaction);
   const candidates = useMemo(() => {
     if (!choosing) return [];
@@ -76,18 +78,18 @@ export function LinkPanel({
 
   return (
     <section
-      aria-label={order ? 'Charge for this order' : 'Transfer link'}
+      aria-label={order ? `Card ${target} for this ${item}` : 'Transfer link'}
       className="space-y-2 border-t border-border pt-3 text-xs"
     >
       <h3 className="flex items-center gap-2 font-semibold">
         <Link2 aria-hidden className="h-4 w-4 text-primary" />
-        {order ? 'Charge for this order' : 'Transfer between accounts'}
+        {order ? `Card ${target} for this ${item}` : 'Transfer between accounts'}
       </h3>
       <p>
         {linked
           ? `Linked to ${describe(linked)}.`
           : order
-            ? 'No charge is linked, so this order isn’t counted.'
+            ? `No ${target} is linked, so this ${item} isn’t counted.`
             : 'Not linked to another account.'}
         {manual && (manual.transactionId === null ? ' You unlinked it.' : ' You chose this link.')}
       </p>
@@ -104,7 +106,7 @@ export function LinkPanel({
         )}
         {!linked && !choosing && (
           <Button size="sm" variant="outline" onClick={() => setChoosing(true)}>
-            Link to {order ? 'a charge' : 'the other side'}…
+            Link to {order ? `a ${target}` : 'the other side'}…
           </Button>
         )}
         {manual && (

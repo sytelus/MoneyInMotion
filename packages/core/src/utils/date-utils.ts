@@ -59,9 +59,12 @@ export function parseDate(value: string): Date {
 
   // Date.UTC silently normalizes impossible dates (for example February 30),
   // so date-only formats share strict component validation.
-  const usMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed);
+  const usMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})$/.exec(trimmed);
   if (usMatch) {
-    return utcDate(value, Number(usMatch[3]), Number(usMatch[1]), Number(usMatch[2]));
+    const year = Number(usMatch[3]);
+    // Two digits mean 1950 to 2049, as the built-in parser reads them.
+    const century = usMatch[3]!.length === 4 ? 0 : year < 50 ? 2000 : 1900;
+    return utcDate(value, century + year, Number(usMatch[1]), Number(usMatch[2]));
   }
 
   const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);

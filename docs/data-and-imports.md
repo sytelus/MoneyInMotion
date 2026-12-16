@@ -199,6 +199,13 @@ notes such as a flight's route or the type of store. Any CSV can name
 the person in a "Card Member", "Cardmember", "Cardholder", or "Cardholder
 Name" column.
 
+**Amazon** has separate reports for orders, items, refunds, and returns; they can
+share one account folder or have one each. Every completed refund becomes a
+record of its own, for the amount including tax, that matches the credit on a
+card ([matching](domain-rules.md#relationship-matching)). The returns report
+says only what was sent back, not how much came back, so it adds no records. A
+report that says "No data found for this time period" is empty, not an error.
+
 The generic parser reads these headers, ignoring case: `date`, `trans date`
 or `transaction date`; `post date`; `description`, `title` or `payee`;
 `amount`; `debit` (negated) and `credit`; `type`; `reference`; `category`;
@@ -210,7 +217,8 @@ return, fee, cash advance, or a number), or the rebuild fails. The
 specialized parsers read any file their filters match as their own format,
 whatever its extension.
 
-Excel files must be exported to CSV first. Parsing is strict: duplicate or
+Excel files must be exported to CSV first. A date with a two-digit year
+means 1950 to 2049. Parsing is strict: duplicate or
 ambiguous columns, non-empty overflow cells, numbers with trailing text, and
 impossible dates fail the rebuild instead of being silently truncated. One
 narrow recovery exists for legacy rows whose unquoted final amount contains a

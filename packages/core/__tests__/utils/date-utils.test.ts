@@ -36,6 +36,9 @@ describe('parseDate', () => {
   });
 
   it('should parse ISO 8601 date-only as UTC midnight', () => {
+    // A two-digit year must not fall back to the computer's own time zone.
+    expect(parseDate('01/15/24').toISOString()).toBe('2024-01-15T00:00:00.000Z');
+    expect(parseDate('12/31/99').toISOString()).toBe('1999-12-31T00:00:00.000Z');
     const date = parseDate('2024-01-15');
     expect(date.toISOString()).toBe('2024-01-15T00:00:00.000Z');
   });
