@@ -227,7 +227,7 @@ export class GenericOrderMatcher implements ParentChildMatch {
         IMPORT_INFO_ID,
       );
 
-      const finalMissingAmount = -1 * updatedMissingChildAmount;
+      const finalMissingAmount = updatedMissingChildAmount;
       addAdjustmentChild(
         parent,
         availableTransactions,

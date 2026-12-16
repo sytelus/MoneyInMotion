@@ -16,16 +16,16 @@ a schedule. Add items when real use shows a need.
 ## Known gaps
 
 - [ ] Extend the Playwright journey (`e2e/`) to Rule Studio, the Review page,
-      restore, and account removal/reconfiguration. It already covers a quick
-      category rule and its Undo.
-- [ ] Explain reconciliation decisions (why an order or transfer was linked),
-      and allow durable manual link/unlink.
-- [ ] Staging retention: remove old upload batches (Upload history already
-      lists them).
+      restore, and account removal/reconfiguration.
+- [ ] **Amex's detailed CSV layout** (16 columns, weekday after the date,
+      cardmember and merchant address). The Amex folder holds files in it that
+      aren't imported; one covers December 2011 to January 2014, when lines
+      are otherwise missing. Check overlaps with the simpler files for rows
+      that would count twice.
+- [ ] Explain why an order or transfer was linked automatically.
+- [ ] Let the user delete old upload batches from Upload history. Never delete
+      them automatically: undoing an upload relies on them.
 - [ ] Bound upload memory while decoding chunked multipart bodies.
-- [ ] Coverage gaps: flag missing months per account so incomplete totals are
-      visible.
-- [ ] Undo a mistaken import (remove a batch's promoted files and rebuild).
 - [ ] **Parsing decisions that may change existing IDs** (check against real
       data with a rebuild comparison first): the IIF parser keeps an empty
       quoted field `""` as two quote characters; statement order uses

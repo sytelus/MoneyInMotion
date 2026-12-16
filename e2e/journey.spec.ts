@@ -93,6 +93,16 @@ test('categorizes a merchant in one step, including future imports, and can undo
   await expect(page.getByText('Groceries · Purchase')).toHaveCount(0);
 });
 
+test('undoes a mistaken upload', async ({ page }) => {
+  await page.goto('/imports?tab=history');
+  await page.getByRole('button', { name: /Undo the upload/ }).click();
+  await page.getByRole('button', { name: 'Undo upload', exact: true }).click();
+  await expect(page.getByText('Upload undone: 2 files taken out')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText(/The history now has 0 records/)).toBeVisible();
+});
+
 test('creates a full backup', async ({ page }) => {
   await page.goto('/settings');
   await page.getByRole('button', { name: 'Create full backup' }).click();

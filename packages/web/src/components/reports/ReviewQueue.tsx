@@ -49,14 +49,14 @@ export function ReviewQueue({
     {
       key: 'uncategorized',
       label: 'Needs a category',
-      description: 'Reporting items with neither a user nor statement category.',
+      description: 'Spending with neither your category nor the statement’s.',
       Icon: Tags,
       basis: 'reporting',
     },
     {
       key: 'unmatched',
       label: 'Unmatched order details',
-      description: 'Order records without a linked payment; excluded from net activity.',
+      description: 'Orders without a linked payment; not counted.',
       Icon: Unlink,
       basis: 'records',
     },

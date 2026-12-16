@@ -21,7 +21,13 @@ import {
   transactionBucket,
 } from '../lib/transaction-explorer.js';
 import type { TransactionScope } from '../lib/transaction-navigation.js';
-import { cashFlowContext, spendingCategory, countedWith } from '../lib/financial-reports.js';
+import {
+  cashFlowContext,
+  countedWith,
+  reviewTests,
+  spendingCategory,
+  type ReviewKind,
+} from '../lib/financial-reports.js';
 import type { CashFlowKind } from '../lib/cash-flow.js';
 
 /** Same populations as the Overview cards and chart, so drill-down counts agree. */
@@ -349,6 +355,9 @@ export const useTransactionsStore = create<TransactionsState>((set, get) => ({
 
     const words = filters.search.toLowerCase().trim().split(/\s+/).filter(Boolean);
     const { kindOf } = cashFlowContext(transactions);
+    const inReview = filters.review
+      ? reviewTests(transactions)[filters.review as ReviewKind]
+      : null;
     const statementOf = cardStatementsOf(transactions).statementOf;
     // Spending drill-downs use the report's category, where an uncategorized
     // refund takes the category of the charge it reverses.
@@ -380,14 +389,7 @@ export const useTransactionsStore = create<TransactionsState>((set, get) => ({
         (!filters.rule || tx.appliedEditIdsDescending?.includes(filters.rule)) &&
         (!filters.statement || statementOf.get(tx.id) === filters.statement) &&
         (!filters.flow || matchesFlow(tx, filters.flow, kindOf)) &&
-        (!filters.review ||
-          (filters.review === 'flagged'
-            ? tx.isUserFlagged
-            : filters.review === 'unmatched'
-              ? transactionBucket(tx) === 'Unmatched'
-              : filters.review === 'incomplete'
-                ? tx.hasMissingChild && Object.keys(tx.children ?? {}).length > 0
-                : !tx.categoryPath.length && !tx.providerCategoryName)) &&
+        (!inReview || inReview(tx)) &&
         (filters.min === '' || tx.correctedAmount >= Number(filters.min)) &&
         (filters.max === '' || tx.correctedAmount <= Number(filters.max)) &&
         words.every((word) => searchIndex.get(tx.id)?.includes(word))

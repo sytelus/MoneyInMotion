@@ -1,12 +1,19 @@
 /** Read-only import evidence and explicit reconnection of preserved account folders. */
 import type { AccountConfig, AccountInfo } from '@moneyinmotion/core';
-import { ApiError, type AccountSummary, type StagedFileResult } from './client.js';
+import {
+  ApiError,
+  type AccountSummary,
+  type SnapshotBuildResponse,
+  type StagedFileResult,
+} from './client.js';
 
 export interface UploadBatch {
   batchId: string;
   stagedAt: string;
   sourceFileCount: number;
   files: StagedFileResult[];
+  /** When the upload's statements were taken out again, if they were. */
+  undoneAt?: string;
 }
 export interface UploadHistory {
   entries: UploadBatch[];
@@ -42,6 +49,17 @@ export function getUploadHistory(filters: UploadHistoryFilters): Promise<UploadH
   return request(
     `/api/import/history?${new URLSearchParams({ ...filters, page: String(filters.page) })}`,
   );
+}
+
+export interface UploadUndoResult {
+  removed: string[];
+  kept: Array<{ path: string; reason: string }>;
+  rebuild: SnapshotBuildResponse;
+}
+
+/** Take an upload's statements out of the account folders again and rebuild. */
+export function undoUpload(batchId: string): Promise<UploadUndoResult> {
+  return request(`/api/import/history/${encodeURIComponent(batchId)}/undo`, { method: 'POST' });
 }
 
 export interface DisconnectedAccountFolder {

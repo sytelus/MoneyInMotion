@@ -18,6 +18,7 @@ import { HelpHint } from '../ui/help-hint.js';
 import { Button } from '../ui/button.js';
 import { TransactionProvenance } from './TransactionProvenance.js';
 import { CardStatementPanel } from './CardStatementPanel.js';
+import { LinkPanel } from './LinkPanel.js';
 import { transactionProvenance } from '../../lib/transaction-provenance.js';
 import { transactionsHref } from '../../lib/transaction-navigation.js';
 import { cashFlowContext } from '../../lib/financial-reports.js';
@@ -78,7 +79,7 @@ const RefundLinks: React.FC<{ transaction: Transaction }> = ({ transaction }) =>
         </>
       )}
       <p className="text-muted-foreground">
-        Matched by merchant, amount, and a date within 180 days. A suggestion for context; it
+        Matched by merchant, amount, and a date within two years. A suggestion for context; it
         doesn&apos;t change totals beyond counting the refund against spending.
       </p>
     </div>
@@ -179,6 +180,9 @@ const SingleDetail: React.FC<{ transaction: Transaction }> = ({ transaction }) =
       </div>
 
       <RefundLinks transaction={transaction} />
+      {transactions && (
+        <LinkPanel key={transaction.id} transaction={transaction} transactions={transactions} />
+      )}
       {related.length > 0 && (
         <details className="border-t border-border pt-3 text-xs">
           <summary className="cursor-pointer font-medium">

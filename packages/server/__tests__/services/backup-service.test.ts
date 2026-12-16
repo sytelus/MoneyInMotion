@@ -241,7 +241,7 @@ describe('whole-user backup and restore', () => {
     },
   );
 
-  it('does not overwrite archives when two backups are requested close together', async () => {
+  it('never overwrites or deletes an earlier backup; only the user removes them', async () => {
     const first = await service.create();
     const second = await service.create();
     expect(first.path).not.toBe(second.path);

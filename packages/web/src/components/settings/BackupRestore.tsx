@@ -125,8 +125,9 @@ export function BackupRestore({
         Filename: <code>{catalog?.defaultName || '<user_alias>_mim_backup_<datetime>.zip'}</code>
       </p>
       <p className="text-xs text-muted-foreground">
-        The user alias is the active username. ZIPs are not encrypted. Keep an additional copy on a
-        separate drive; browser downloads use your browser’s download folder.
+        The user alias is the active username. ZIPs are not encrypted. MoneyInMotion never deletes a
+        backup; remove old ones yourself. Keep an additional copy on a separate drive; browser
+        downloads use your browser’s download folder.
       </p>
       <details className="text-xs text-muted-foreground">
         <summary className="cursor-pointer font-medium text-foreground">

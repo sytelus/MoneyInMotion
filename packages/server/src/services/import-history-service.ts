@@ -19,7 +19,10 @@ const manifestSchema = z.object({
   stagedAt: z.string().datetime(),
   sourceFileCount: z.number().int().nonnegative(),
   files: z.array(fileSchema).max(200),
+  /** Set when the upload's statements were taken out again (import-undo-service). */
+  undoneAt: z.string().datetime().optional(),
 });
+export type UploadManifest = z.infer<typeof manifestSchema>;
 
 export interface ImportHistoryQuery {
   page: number;
@@ -29,13 +32,16 @@ export interface ImportHistoryQuery {
 }
 
 /**
- * Manifests record receipt and promotion, not the following rebuild. Returning
+ * Read every upload manifest. Manifests record receipt and promotion, not the following rebuild. Returning
  * only their actual evidence prevents a historic upload becoming a fabricated
  * "successful import". Invalid manifests are counted explicitly, never hidden.
  * Symlinked directories/files are not followed, and reads are size bounded.
  */
-export function readImportHistory(config: ServerConfig, query: ImportHistoryQuery) {
-  const batches: Array<z.infer<typeof manifestSchema>> = [];
+export function readUploadManifests(config: ServerConfig): {
+  batches: UploadManifest[];
+  unreadableCount: number;
+} {
+  const batches: UploadManifest[] = [];
   let unreadableCount = 0;
   if (fs.existsSync(config.stagingDir)) {
     for (const entry of fs.readdirSync(config.stagingDir, { withFileTypes: true })) {
@@ -62,6 +68,12 @@ export function readImportHistory(config: ServerConfig, query: ImportHistoryQuer
       }
     }
   }
+  return { batches, unreadableCount };
+}
+
+/** One filtered page of upload receipts, newest first. */
+export function readImportHistory(config: ServerConfig, query: ImportHistoryQuery) {
+  const { batches, unreadableCount } = readUploadManifests(config);
   const searchWords = query.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const filtered = batches
     .filter((batch) => {

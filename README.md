@@ -155,16 +155,18 @@ ZIP backups from Settings.
 2. **Imports:** pick a folder that holds one subfolder per account. MiM checks
    folder names before sending anything, stores only new content (deduplicated
    by SHA-256), rebuilds, and reports exactly what happened to each file. Its
-   other tabs show the statement folders on disk, the transactions imported
-   from each file, and past uploads. **Rebuild transactions** rereads
+   other tabs show which statements are missing, the statement folders on disk, the transactions imported
+   from each file, and past uploads, which you can undo. **Rebuild transactions** rereads
    everything after you add or delete files directly.
 3. **Overview:** income, spending and savings for a period (the latest month
    with data by default, or any month, the latest year, all dates, or custom
    dates), with every figure linking to its transactions.
 4. **Transactions:** search, filter, and inspect records. Correct one, several,
    or all filtered records, or turn a correction into a reusable rule.
-5. **Review:** what needs a look after an import, each item linking to the
-   records behind it.
+5. **Review:** what needs a look after an import, with suggested answers you
+   can accept in a click or two: categories, refunds, order links, small
+   adjustments. Suggestions come from fixed rules and your own past choices,
+   and every answer can be undone.
 6. **Rule Studio:** write, find, inspect, bulk-edit, or delete rules, see
    which records each one affects, and fix rules that do nothing, repeat
    another, point at missing records, or disagree about a category.

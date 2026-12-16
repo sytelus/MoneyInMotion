@@ -83,6 +83,10 @@ punctuation), and using that account's own name tags.
   of the order account's name tags. A charge parents at most one order, and a
   charge that already has children is not reused.
 
+Links the user made (`link` rules) are applied before anything else: an order
+goes to the chosen charge, which several orders may share, and an order or
+transfer the user unlinked is left out of automatic matching.
+
 Exact amount-and-date pairs are settled first, for all orders; when several
 charges match an order exactly, the first in import order wins. The fallback
 then tolerates an amount difference of at most one currency unit and a date
@@ -95,7 +99,9 @@ Incomplete matched parents may receive synthetic discount, shipping, tax, or
 rounding-adjustment children, built first from the order's promotion,
 shipping, and tax values. The remaining residual is tolerable only when it is
 strictly below two percent of the parent's corrected absolute amount (rounded
-to cents) or below 0.50 in absolute currency units. Synthetic imports have
+to cents) or below 0.50 in absolute currency units. Larger gaps stay
+incomplete unless the user asks for an adjustment (`adjustDetails`). An
+adjustment equals the charge minus its details, so the details then add up. Synthetic imports have
 stable source IDs.
 
 Transfer matching runs next, over top-level records outside order-history

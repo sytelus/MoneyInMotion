@@ -4,6 +4,7 @@
  * POST /api/import/folder stages a browser-selected directory, promotes only
  * content-new statements, and immediately performs a full rebuild.
  * POST /api/import/rebuild is the explicit maintenance rebuild action.
+ * POST /api/import/history/:batchId/undo takes an upload's statements out again.
  *
  * @module
  */
@@ -19,6 +20,7 @@ import {
   type FolderUploadFile,
 } from '../services/folder-import-service.js';
 import { readImportHistory } from '../services/import-history-service.js';
+import { undoUpload } from '../services/import-undo-service.js';
 import { readStatementInventory } from '../services/statement-inventory-service.js';
 import type { DataMaintenance } from '../services/data-maintenance.js';
 import { parseRequest } from './request-validation.js';
@@ -76,6 +78,10 @@ export function createImportRouter(
 
   router.get('/history', (req, res) => {
     res.json(readImportHistory(config, parseRequest(historyQuerySchema, req.query)));
+  });
+
+  router.post('/history/:batchId/undo', async (req, res) => {
+    res.json(await undoUpload(config, cache, req.params.batchId));
   });
 
   router.post('/folder', (req, res, next) => {

@@ -108,7 +108,9 @@ export class TransactionCache {
       }
       if (added.size === 0) return { affectedTransactionsCount: 0 };
       const changes = [...added.values()].map((next) => ({ previous: null, next }));
-      const { candidate, result } = prepareRuleChanges(current, changes);
+      const { candidate, result } = prepareRuleChanges(current, changes, (rules) =>
+        this.rebuildWithRules(current, rules),
+      );
       await this.saveSnapshot(candidate);
       this.transactions = candidate;
       return { affectedTransactionsCount: result.affectedTransactionsCount };
@@ -125,7 +127,9 @@ export class TransactionCache {
           'Transactions or rules changed after this preview. Cancel and preview again before saving.',
         );
       }
-      const { candidate, result } = prepareRuleChanges(current, changes);
+      const { candidate, result } = prepareRuleChanges(current, changes, (rules) =>
+        this.rebuildWithRules(current, rules),
+      );
       if (!preview) {
         await this.saveSnapshot(candidate);
         this.transactions = candidate;
@@ -183,53 +187,24 @@ export class TransactionCache {
   private async rebuildFromStatementsInternal(): Promise<SnapshotBuildResult> {
     const previous = await this.getTransactions();
     const previousTransactionCount = previous.allTransactionCount;
-    const notCommitted = (
-      importedFiles: string[],
-      failedFiles: SnapshotBuildResult['failedFiles'],
-    ): SnapshotBuildResult => ({
-      committed: false,
-      previousTransactionCount,
-      newTransactions: 0,
-      totalTransactions: previousTransactionCount,
-      importedFiles,
-      failedFiles,
-      appliedEdits: 0,
-      migratedEditTargets: 0,
-      unresolvedEditTargets: 0,
-    });
-
-    let statementLocations: FileLocation[];
-    try {
-      statementLocations = this.repo
-        .getStatementLocations()
-        .sort((left, right) => left.portableAddress.localeCompare(right.portableAddress));
-    } catch (err) {
-      const failedPath = err instanceof InvalidAccountConfigError ? err.portablePath : 'Statements';
-      return notCommitted([], [{ path: failedPath, error: errorMessage(err) }]);
+    const { txns, importedFiles, failedFiles } = this.parseStatements();
+    if (failedFiles.length > 0) {
+      return {
+        committed: false,
+        previousTransactionCount,
+        newTransactions: 0,
+        totalTransactions: previousTransactionCount,
+        importedFiles,
+        failedFiles,
+        appliedEdits: 0,
+        migratedEditTargets: 0,
+        unresolvedEditTargets: 0,
+      };
     }
 
-    // Parse every file even after a failure, so one rebuild names them all.
-    const txns = new Transactions('LatestMerged');
-    const importedFiles: string[] = [];
-    const failedFiles: SnapshotBuildResult['failedFiles'] = [];
-    for (const loc of statementLocations) {
-      try {
-        txns.merge(this.loadStatementFile(loc), false);
-        importedFiles.push(loc.portableAddress);
-      } catch (err) {
-        const error = errorMessage(err).split(loc.address).join(loc.portableAddress);
-        console.error(`Error parsing statement "${loc.portableAddress}": ${error}`);
-        failedFiles.push({ path: loc.portableAddress, error });
-      }
-    }
-    if (failedFiles.length > 0) return notCommitted(importedFiles, failedFiles);
-
-    txns.matchTransactions();
     const edits = previous.getClonedEdits();
     edits.merge(this.loadAdditionalEdits(edits));
-    const editMigration = migrateEditTargets(edits, previous, txns);
-    txns.applyEdits(editMigration.edits, true);
-
+    const editMigration = matchAndApply(txns, edits, previous);
     // Persist the candidate before swapping it into live memory. A disk error
     // therefore leaves callers on the last known-good in-memory snapshot.
     await this.saveSnapshot(txns);
@@ -251,6 +226,50 @@ export class TransactionCache {
   // -----------------------------------------------------------------------
   // Private helpers
   // -----------------------------------------------------------------------
+
+  /** Parse every statement, even after a failure, so one rebuild names all bad files. */
+  private parseStatements(): {
+    txns: Transactions;
+    importedFiles: string[];
+    failedFiles: SnapshotBuildResult['failedFiles'];
+  } {
+    const txns = new Transactions('LatestMerged');
+    const importedFiles: string[] = [];
+    const failedFiles: SnapshotBuildResult['failedFiles'] = [];
+    let statementLocations: FileLocation[];
+    try {
+      statementLocations = this.repo
+        .getStatementLocations()
+        .sort((left, right) => left.portableAddress.localeCompare(right.portableAddress));
+    } catch (err) {
+      const failedPath = err instanceof InvalidAccountConfigError ? err.portablePath : 'Statements';
+      failedFiles.push({ path: failedPath, error: errorMessage(err) });
+      return { txns, importedFiles, failedFiles };
+    }
+    for (const loc of statementLocations) {
+      try {
+        txns.merge(this.loadStatementFile(loc), false);
+        importedFiles.push(loc.portableAddress);
+      } catch (err) {
+        const error = errorMessage(err).split(loc.address).join(loc.portableAddress);
+        console.error(`Error parsing statement "${loc.portableAddress}": ${error}`);
+        failedFiles.push({ path: loc.portableAddress, error });
+      }
+    }
+    return { txns, importedFiles, failedFiles };
+  }
+
+  /** The history as it would be with `rules`, matched again from the statements. */
+  private rebuildWithRules(previous: Transactions, rules: TransactionEdits): Transactions {
+    const { txns, failedFiles } = this.parseStatements();
+    if (failedFiles.length > 0) {
+      throw new RuleConflictError(
+        `Links are matched again from your statements, and ${failedFiles[0]!.path} can’t be read: ${failedFiles[0]!.error} Fix or remove that file, then try again. Nothing was changed.`,
+      );
+    }
+    matchAndApply(txns, rules, previous);
+    return txns;
+  }
 
   /**
    * Load transactions from disk (LatestMerged.json + edits).
@@ -319,6 +338,18 @@ export class TransactionCache {
     }
     return missing;
   }
+}
+
+/**
+ * Match freshly parsed records and replay the rules over them. Rules are
+ * retargeted twice: links are needed before matching, and matching itself
+ * adds records (adjustments) that a rule may name.
+ */
+function matchAndApply(txns: Transactions, edits: TransactionEdits, previous: Transactions) {
+  txns.matchTransactions(migrateEditTargets(edits, previous, txns).edits);
+  const migration = migrateEditTargets(edits, previous, txns);
+  txns.applyEdits(migration.edits, true);
+  return migration;
 }
 
 function errorMessage(error: unknown): string {

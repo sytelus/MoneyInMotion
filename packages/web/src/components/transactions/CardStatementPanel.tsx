@@ -1,11 +1,14 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Copy, CreditCard } from 'lucide-react';
-import type { Transaction, Transactions } from '@moneyinmotion/core';
+import { editValue, type Transaction, type Transactions } from '@moneyinmotion/core';
 import { FLAGGED, cardStatementsOf, statementStatusText } from '../../lib/card-statements.js';
 import { duplicateRowsOf } from '../../lib/duplicates.js';
+import { setRecordField } from '../../lib/record-rules.js';
 import { transactionsHref } from '../../lib/transaction-navigation.js';
 import { countLabel, formatCurrency } from '../../lib/utils.js';
+import { useReviewActions } from '../review/useReviewActions.js';
+import { Button } from '../ui/button.js';
 import { StatementCheck } from './StatementCheck.js';
 
 /**
@@ -19,6 +22,7 @@ export function CardStatementPanel({
   transaction: Transaction;
   transactions: Transactions;
 }) {
+  const { actions, status: saved } = useReviewActions();
   const keptId = duplicateRowsOf(transactions).duplicateOf.get(transaction.id);
   if (keptId) {
     const kept = transactions.getTransaction(keptId);
@@ -42,6 +46,21 @@ export function CardStatementPanel({
         >
           View both copies
         </Link>
+        <Button
+          size="sm"
+          variant="outline"
+          className="mt-2 block"
+          disabled={actions.pending}
+          onClick={() =>
+            actions.apply(
+              setRecordField(transactions, transaction.id, { notDuplicate: editValue(true) }),
+              'Both rows are counted.',
+            )
+          }
+        >
+          Two purchases: count both
+        </Button>
+        {saved}
       </section>
     );
   }

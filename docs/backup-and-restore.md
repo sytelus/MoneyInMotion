@@ -62,6 +62,10 @@ Windows, `%USERPROFILE%`). For example:
 are never overwritten. A failed creation removes its `.partial` file and does
 not appear as a completed backup.
 
+**MiM never deletes a backup.** Full backups, earlier rule files in `Merged/`,
+upload copies in `staging/`, and the previous data kept by a restore all stay
+until you delete them yourself.
+
 Backups are **not encrypted**. Protect the directory and keep an encrypted copy
 on another device or storage system. A same-disk ZIP does not protect against
 disk failure. No automatic schedule, expiry, deletion, or off-machine replication

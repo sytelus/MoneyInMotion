@@ -1,0 +1,349 @@
+import { describe, expect, it } from 'vitest';
+import {
+  AccountType,
+  ScopeType,
+  Transaction,
+  TransactionEdits,
+  TransactionReason,
+  Transactions,
+  createScopeFilter,
+  editValue,
+  type AccountInfo,
+} from '@moneyinmotion/core';
+import type { RuleChange } from '../../src/api/client.js';
+import { loadTransactions } from '../../src/lib/card-statements.js';
+import { duplicateRowsOf } from '../../src/lib/duplicates.js';
+import { buildFinancialReport, spendingCategory } from '../../src/lib/financial-reports.js';
+import { linkChange, transferCandidates, unlinkChange } from '../../src/lib/links.js';
+import { addQuickRule, clearRecordField, setRecordField } from '../../src/lib/record-rules.js';
+import {
+  acceptAsIs,
+  categorizeChanges,
+  creditsToDecide,
+  decideCredits,
+  detailGaps,
+  merchantsToCategorize,
+  unmatchedOrders,
+} from '../../src/lib/review-suggestions.js';
+import { statementCoverage } from '../../src/lib/statement-coverage.js';
+
+const account = (id: string, type: AccountType, tags: string[] = []): AccountInfo => ({
+  id,
+  instituteName: type === AccountType.OrderHistory ? 'Amazon' : 'Generic',
+  title: id,
+  type,
+  requiresParent: type === AccountType.OrderHistory,
+  interAccountNameTags: tags,
+});
+const accounts = {
+  checking: account('checking', AccountType.BankChecking),
+  savings: account('savings', AccountType.BankSavings),
+  card: account('card', AccountType.CreditCard, ['visa']),
+  orders: account('orders', AccountType.OrderHistory, ['amazon']),
+};
+type AccountId = keyof typeof accounts;
+
+interface Row {
+  account?: AccountId;
+  date: string;
+  amount: number;
+  name: string;
+  reason?: number;
+  category?: string[];
+  file?: string;
+  order?: string;
+  attributes?: Record<string, string>;
+}
+
+/** A saved snapshot, as the website loads it: matched, with the given categories. */
+function snapshot(rows: Row[]) {
+  const txns = new Transactions('review');
+  const edits = new TransactionEdits('review');
+  rows.forEach((row, index) => {
+    const info = accounts[row.account ?? 'card'];
+    const file = row.file ?? `${info.id}.csv`;
+    const tx = Transaction.create(file, info.id, info.requiresParent, {
+      amount: row.amount,
+      transactionDate: `${row.date}T00:00:00.000Z`,
+      entityName: row.name,
+      entityNameNormalized: row.name,
+      transactionReason: row.reason ?? TransactionReason.Purchase,
+      lineNumber: index,
+      lineItemType: row.name.startsWith('Item') ? 1 : 0,
+      parentChildMatchFilter: row.order,
+      providerAttributes: row.attributes,
+    });
+    txns.addNew(tx, info, { id: file, portableAddress: file, contentHash: file }, true);
+    if (row.category)
+      edits.createEditCategory([createScopeFilter(ScopeType.TransactionId, [tx.id])], row.category);
+  });
+  txns.matchTransactions();
+  txns.applyEdits(edits);
+  return loadTransactions(txns.serialize());
+}
+
+/** The snapshot after the server saves `changes` (without links, which it matches again). */
+function saved(transactions: Transactions, changes: RuleChange[]) {
+  const edits = new TransactionEdits('review');
+  const replaced = new Map(changes.map(({ previous, next }) => [previous?.id, next]));
+  for (const rule of transactions.getClonedEdits()) {
+    const next = replaced.has(rule.id) ? replaced.get(rule.id) : rule;
+    if (next) edits.add(next);
+  }
+  for (const { previous, next } of changes) if (!previous && next) edits.add(next);
+  return transactions.withReplayedEdits(edits);
+}
+
+const byName = (transactions: Transactions, name: string) =>
+  [...transactions.allParentChildTransactions].find((tx) => tx.entityName === name)!;
+const review = (transactions: Transactions) =>
+  buildFinancialReport(transactions, { from: '', to: '', account: '' }).review;
+
+describe('category suggestions', () => {
+  const dining = ['Food', 'Eating Out'];
+  const rows: Row[] = [
+    { date: '2024-01-02', amount: -9, name: 'Texaco', category: ['Car', 'Gas'] },
+    { date: '2024-01-03', amount: -9, name: 'Lakeside Bites', category: [...dining, 'Me'] },
+    { date: '2024-01-04', amount: -9, name: 'Harbor Bites', category: dining },
+    { date: '2024-01-05', amount: -9, name: 'Corner Bites', category: dining },
+    { date: '2024-01-06', amount: -9, name: 'Mixed Goods', category: ['Gifts'] },
+    { date: '2024-01-07', amount: -20, name: 'Sq *Texaco Issaquah' },
+    { date: '2024-01-08', amount: -21, name: 'Uptown Bites' },
+    { date: '2024-01-09', amount: -22, name: 'Tandoori Grill' },
+    { date: '2024-01-10', amount: -23, name: 'Amazon.com' },
+    { date: '2024-01-11', amount: -24, name: 'Mixed Goods' },
+    {
+      date: '2024-01-12',
+      amount: -50,
+      name: 'VISA payment',
+      reason: TransactionReason.CashAdvance,
+    },
+  ];
+
+  it('uses the same merchant, then a word you agree on, then the word list', () => {
+    const merchants = merchantsToCategorize(snapshot(rows));
+    const suggested = Object.fromEntries(
+      merchants.map((item) => [item.merchant, item.suggestion?.path.join(' / ') ?? null]),
+    );
+    expect(suggested).toMatchObject({
+      'Sq *Texaco Issaquah': 'Car / Gas',
+      // Two of three "Bites" are for anyone, one is mine: the shared category.
+      'Uptown Bites': 'Food / Eating Out',
+      'Tandoori Grill': 'Food / Eating Out',
+      'Amazon.com': null,
+    });
+    expect(merchants.at(-1)!.suggestion).toBeNull();
+  });
+
+  it('saves one rule per category, keeps categories you chose, and adds to it next time', () => {
+    const before = snapshot(rows);
+    const merchants = merchantsToCategorize(before);
+    const pick = (...names: string[]) =>
+      merchants
+        .filter((item) => names.includes(item.merchant))
+        .map((merchant) => ({ merchant, path: dining }));
+    const first = categorizeChanges(before, pick('Uptown Bites', 'Mixed Goods'));
+    expect(first.map(({ next }) => next!.scopeFilters[0]!.type)).toEqual([
+      ScopeType.EntityNameNormalized,
+      ScopeType.TransactionId,
+    ]);
+    const after = saved(before, first);
+    expect(byName(after, 'Uptown Bites').categoryPath).toEqual(dining);
+    expect(
+      [...after.topLevelTransactions]
+        .filter((tx) => tx.entityName === 'Mixed Goods')
+        .map((tx) => tx.categoryPath),
+    ).toEqual([['Gifts'], dining]);
+
+    const second = categorizeChanges(after, pick('Tandoori Grill'));
+    expect(second).toHaveLength(1);
+    expect(second[0]!.previous!.id).toBe(first[0]!.next!.id);
+    expect(saved(after, second).editsCount).toBe(after.editsCount);
+  });
+});
+
+describe('one-click decisions', () => {
+  it('matches a credit to the charge it pays back, and leaves the list once decided', () => {
+    const before = snapshot([
+      { date: '2024-01-02', amount: -54.29, name: 'Norton Renewal' },
+      { date: '2024-02-02', amount: 54.29, name: 'Norton', reason: TransactionReason.OtherCredit },
+    ]);
+    const [item] = creditsToDecide(before);
+    expect(item).toMatchObject({
+      suggestion: 'spending',
+      reason: expect.stringContaining('Norton Renewal'),
+    });
+    const after = saved(before, decideCredits(before, [item!.credit.id], 'spending'));
+    expect(creditsToDecide(after)).toEqual([]);
+    expect(review(after).undecided).toBe(0);
+  });
+
+  it('keeps accepted records in one rule, and takes one out again', () => {
+    const before = snapshot([
+      { date: '2024-01-02', amount: -1, name: 'Plain A' },
+      { date: '2024-01-03', amount: -2, name: 'Plain B' },
+    ]);
+    const [a, b] = ['Plain A', 'Plain B'].map((name) => byName(before, name).id) as [
+      string,
+      string,
+    ];
+    const first = saved(before, acceptAsIs(before, [a]));
+    const both = saved(first, acceptAsIs(first, [b]));
+    expect(both.editsCount).toBe(1);
+    expect(review(both).uncategorized).toBe(0);
+    const one = saved(both, clearRecordField(both, a, 'reviewed'));
+    expect([one.getTransaction(a)!.isReviewed, one.getTransaction(b)!.isReviewed]).toEqual([
+      false,
+      true,
+    ]);
+    expect(saved(one, clearRecordField(one, b, 'reviewed')).editsCount).toBe(0);
+    expect(setRecordField(both, a, { reviewed: editValue(true) })).toEqual([]);
+  });
+
+  it('splits more records than one rule can hold', () => {
+    const before = snapshot([{ date: '2024-01-02', amount: -1, name: 'Plain A' }]);
+    const ids = Array.from({ length: 1001 }, (_, index) => `id-${index}`);
+    const changes = addQuickRule(before, ScopeType.TransactionId, ids, {
+      reviewed: editValue(true),
+    });
+    expect(changes.map(({ next }) => next!.scopeFilters[0]!.parameters.length)).toEqual([1000, 1]);
+  });
+
+  it('counts both rows once the user says they are two purchases', () => {
+    const before = snapshot([
+      { date: '2024-01-02', amount: -45, name: 'SHELL OIL 574', file: 'a.csv' },
+      { date: '2024-01-02', amount: -45, name: 'SHELL OIL 574 SEATTLE', file: 'b.csv' },
+    ]);
+    const [dropped] = duplicateRowsOf(before).duplicateOf.keys();
+    const after = saved(
+      before,
+      setRecordField(before, dropped!, { notDuplicate: editValue(true) }),
+    );
+    expect(duplicateRowsOf(after).duplicateOf.size).toBe(0);
+  });
+});
+
+describe('orders and links', () => {
+  const rows: Row[] = [
+    { date: '2024-03-01', amount: -10, name: 'First row' },
+    { date: '2024-03-04', amount: -21.5, name: 'Amazon near' },
+    { account: 'orders', date: '2024-03-01', amount: -20, name: 'Order near', order: 'a' },
+    { account: 'orders', date: '2024-03-01', amount: -20, name: 'Item near', order: 'a' },
+    { account: 'orders', date: '2024-03-01', amount: -90, name: 'Order none', order: 'b' },
+    { account: 'orders', date: '2020-01-01', amount: -5, name: 'Order early', order: 'c' },
+    {
+      account: 'orders',
+      date: '2024-03-01',
+      amount: -70,
+      name: 'Order gift',
+      order: 'd',
+      attributes: { payment: 'Gift Certificate/Card' },
+    },
+  ];
+
+  it('suggests a close charge and explains the orders that have none', () => {
+    const transactions = snapshot(rows);
+    const { links, without } = unmatchedOrders(transactions);
+    expect(links).toHaveLength(1);
+    expect(links[0]!.order.entityName).toBe('Order near');
+    expect(links[0]!.candidate).toMatchObject({ days: 3, gap: -1.5 });
+    expect(without.map(({ key, orders }) => [key, orders.map((o) => o.entityName)])).toEqual([
+      ['before', ['Order early']],
+      ['gift', ['Order gift']],
+      ['none', ['Order none']],
+    ]);
+
+    // The charges count; items of orders without one must not count again.
+    const { cashFlow } = buildFinancialReport(transactions, { from: '', to: '', account: '' });
+    expect(cashFlow.spending).toBeCloseTo(10 + 21.5);
+
+    const order = links[0]!.order;
+    const charge = links[0]!.candidate.record;
+    expect(linkChange(transactions, order, charge).map(({ next }) => next!.values)).toEqual([
+      { link: editValue({ transactionId: charge.id }) },
+      { adjustDetails: editValue(true) },
+    ]);
+  });
+
+  it('lists details that don’t add up, and gives shipping the items’ category', () => {
+    const transactions = snapshot([
+      { date: '2024-03-01', amount: -20, name: 'Amazon gap' },
+      { account: 'orders', date: '2024-03-01', amount: -20, name: 'Order A', order: 'a' },
+      { account: 'orders', date: '2024-03-01', amount: -12, name: 'Item A', order: 'a' },
+      { date: '2024-04-01', amount: -20, name: 'Amazon whole' },
+      {
+        account: 'orders',
+        date: '2024-04-01',
+        amount: -20,
+        name: 'Order B',
+        order: 'b',
+        attributes: { 'shipping charge': '-3' },
+      },
+      {
+        account: 'orders',
+        date: '2024-04-01',
+        amount: -17,
+        name: 'Item B',
+        order: 'b',
+        category: ['Books'],
+      },
+    ]);
+    expect(detailGaps(transactions).map(({ record, gap }) => [record.entityName, gap])).toEqual([
+      ['Order A', -8],
+    ]);
+    const shipping = byName(transactions, 'Shipping - Order B');
+    expect(spendingCategory(transactions, shipping)).toBe('Books');
+  });
+
+  it('offers opposite amounts for a transfer, and unlinking drops the other side’s link', () => {
+    const transactions = snapshot([
+      { account: 'checking', date: '2024-03-01', amount: -50, name: 'Moved out' },
+      { account: 'savings', date: '2024-03-20', amount: 50, name: 'Moved in' },
+      { account: 'savings', date: '2024-03-02', amount: 51, name: 'Other' },
+    ]);
+    const out = byName(transactions, 'Moved out');
+    const into = byName(transactions, 'Moved in');
+    expect(transferCandidates(transactions, out).map(({ record }) => record.id)).toEqual([into.id]);
+
+    const linked = saved(transactions, linkChange(transactions, into, out));
+    linked.getTransaction(out.id)!.matchInterAccount(linked.getTransaction(into.id)!);
+    const changes = unlinkChange(linked, linked.getTransaction(out.id)!);
+    expect(changes.map(({ next }) => next?.values ?? null)).toEqual([
+      null,
+      { link: editValue({ transactionId: null }) },
+    ]);
+  });
+});
+
+describe('statement coverage', () => {
+  it('joins missing card statements into one range and finds empty bank months', () => {
+    const transactions = snapshot([
+      { date: '2024-05-03', amount: -100, name: 'Bought' },
+      { date: '2024-05-20', amount: -50, name: 'Bought again' },
+      { account: 'checking', date: '2024-01-10', amount: -300, name: 'VISA PAY 1' },
+      { account: 'checking', date: '2024-02-10', amount: -200, name: 'VISA PAY 2' },
+      { account: 'checking', date: '2024-06-10', amount: -150, name: 'VISA PAY 3' },
+    ]);
+    const [card, checking] = statementCoverage(transactions);
+    expect(card!.missing).toHaveLength(1);
+    expect(card!.missing[0]).toMatchObject({ periods: 2, estimated: 500, partial: false });
+    expect(checking!.missing).toEqual([
+      expect.objectContaining({ from: '2024-03-01', to: '2024-05-31', periods: 3 }),
+    ]);
+  });
+
+  it('flags an empty month on a card in regular use, even when no payment shows the gap', () => {
+    const month = (number: number, records: number) =>
+      Array.from({ length: records }, (_, index) => ({
+        date: `2024-0${number}-${String(index + 10)}`,
+        amount: -1 - index,
+        name: `Shop ${index}`,
+      }));
+    const missing = (records: number) =>
+      statementCoverage(snapshot([...month(1, records), ...month(3, records)]))[0]!.missing;
+    expect(missing(6)).toEqual([
+      expect.objectContaining({ from: '2024-02-01', to: '2024-02-29', unit: 'month' }),
+    ]);
+    expect(missing(2)).toEqual([]);
+  });
+});

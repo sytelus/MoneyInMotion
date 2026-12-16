@@ -1,13 +1,24 @@
 import React, { useDeferredValue, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, CopyCheck, Download, History, Search } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CopyCheck,
+  Download,
+  History,
+  Search,
+  Undo2,
+} from 'lucide-react';
+import { useUndoUpload } from '../../api/hooks.js';
 import {
   getUploadHistory,
   ImportApiError,
   type UploadBatch,
   type UploadHistoryFilters,
+  type UploadUndoResult,
 } from '../../api/imports.js';
 import { formatEvidenceDate } from '../../lib/import-evidence.js';
+import { countLabel } from '../../lib/utils.js';
 import { Input } from '../ui/input.js';
 import { Select } from '../ui/select.js';
 import { Button } from '../ui/button.js';
@@ -34,6 +45,9 @@ export function UploadHistory() {
   const [status, setStatus] = useState<UploadHistoryFilters['status']>('all');
   const [page, setPage] = useState(0);
   const heading = useRef<HTMLDivElement>(null);
+  const undo = useUndoUpload();
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<UploadUndoResult | null>(null);
   const history = useQuery({
     queryKey: ['upload-history', page, deferredSearch, status],
     queryFn: () => getUploadHistory({ page, search: deferredSearch, status }),
@@ -45,7 +59,8 @@ export function UploadHistory() {
       <div ref={heading}>
         <h2 className="text-xl font-semibold tracking-tight">Upload receipts</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          See what arrived, what was already present, and which files were rejected.
+          See what arrived, what was already present, and which files were rejected, and undo an
+          upload that was a mistake.
         </p>
       </div>
       <Notice tone="info" title="Receipts confirm file handling, not a completed rebuild">
@@ -122,6 +137,29 @@ export function UploadHistory() {
               files were not changed. Check the staging folder for incomplete or invalid manifests.
             </Notice>
           )}
+          {outcome && (
+            <Notice
+              tone={outcome.rebuild.committed ? 'success' : 'error'}
+              title={
+                outcome.rebuild.committed
+                  ? `Upload undone: ${countLabel(outcome.removed.length, 'file')} taken out`
+                  : 'The upload was not undone, because the rebuild failed'
+              }
+            >
+              {outcome.rebuild.committed
+                ? `The history now has ${outcome.rebuild.totalTransactions.toLocaleString()} records.`
+                : `The files were put back. ${outcome.rebuild.failedFiles.map((file) => `${file.path}: ${file.error}`).join(' ')}`}
+              {outcome.kept.length > 0 && (
+                <ul className="mt-1 list-disc pl-5">
+                  {outcome.kept.map((file) => (
+                    <li key={file.path}>
+                      Kept {file.path}. {file.reason}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Notice>
+          )}
           <div className="space-y-3">
             {history.data.entries.map((batch) => {
               const count = (value: string) =>
@@ -141,11 +179,74 @@ export function UploadHistory() {
                         </p>
                       </div>
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => downloadReceipt(batch)}>
-                      <Download className="mr-1.5 h-4 w-4" />
-                      Download receipt
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="outline" size="sm" onClick={() => downloadReceipt(batch)}>
+                        <Download className="mr-1.5 h-4 w-4" />
+                        Download receipt
+                      </Button>
+                      {count('promoted') > 0 && !batch.undoneAt && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Undo the upload from ${formatEvidenceDate(batch.stagedAt)}`}
+                          onClick={() => {
+                            undo.reset();
+                            setConfirming(batch.batchId);
+                          }}
+                        >
+                          <Undo2 className="mr-1.5 h-4 w-4" />
+                          Undo this upload…
+                        </Button>
+                      )}
+                    </div>
                   </div>
+                  {batch.undoneAt && (
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      Undone {formatEvidenceDate(batch.undoneAt)}. Its statements are no longer
+                      imported; copies stay in staging/{batch.batchId}/files.
+                    </p>
+                  )}
+                  {confirming === batch.batchId && (
+                    <Notice
+                      className="mt-4"
+                      tone={undo.error ? 'error' : 'warning'}
+                      title={
+                        undo.error
+                          ? 'The upload was not undone'
+                          : `Take ${countLabel(count('promoted'), 'file')} out again and rebuild?`
+                      }
+                      actions={
+                        <>
+                          <Button
+                            size="sm"
+                            disabled={undo.isPending}
+                            onClick={() =>
+                              undo.mutate(batch.batchId, {
+                                onSuccess: (result) => {
+                                  setConfirming(null);
+                                  setOutcome(result);
+                                },
+                              })
+                            }
+                          >
+                            {undo.isPending ? 'Undoing…' : 'Undo upload'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={undo.isPending}
+                            onClick={() => setConfirming(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </>
+                      }
+                    >
+                      {undo.error
+                        ? `${undo.error.message} Your statements are as they were.`
+                        : 'Their transactions leave the history. Corrections you made to them are kept and apply again if you import the files later. Files you changed since, or uploaded again, stay.'}
+                    </Notice>
+                  )}
                   <div className="mt-4 flex flex-wrap gap-3 text-xs">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
                       <CheckCircle2 className="h-3.5 w-3.5" />

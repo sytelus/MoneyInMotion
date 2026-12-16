@@ -11,6 +11,7 @@
 import type { AccountInfo } from './account-info.js';
 import type { ImportInfo } from './import-info.js';
 import type { TransactionEditData, ScopeFilter } from './transaction-edit.js';
+import { affectsMatching } from './transaction-edit.js';
 import { ScopeType } from './transaction-edit.js';
 import { TransactionEdits } from './transaction-edits.js';
 import { Transaction, type TransactionData } from './transaction.js';
@@ -21,11 +22,21 @@ import { parseDate } from '../utils/date-utils.js';
 import { containsWordStart } from '../utils/string-utils.js';
 import { deserializeDictionary } from '../utils/collection-utils.js';
 import type { ParentChildMatch } from '../matching/parent-child-match.js';
-import { GenericTxParentChildMatcher } from '../matching/generic-tx-matcher.js';
+import { GenericTxParentChildMatcher, addAdjustmentChild } from '../matching/generic-tx-matcher.js';
 import { AmazonOrderMatcher } from '../matching/amazon-order-matcher.js';
 import { EtsyOrderMatcher } from '../matching/etsy-order-matcher.js';
 
 const MS_PER_DAY = 86_400_000;
+
+/** What the user decided about matching, resolved from the saved rules. */
+interface ManualMatches {
+  /** Order → its charge, or one side of a transfer → the other. */
+  links: Map<string, string>;
+  /** Records automatic matching must leave alone. */
+  unlinked: Set<string>;
+  /** Charges whose order details get an adjustment for whatever is missing. */
+  adjusted: Set<string>;
+}
 
 /**
  * Days allowed between the two sides of an account payment. A bank debit can
@@ -553,15 +564,22 @@ export class Transactions {
   // Matching
   // -----------------------------------------------------------------------
 
-  /** Run order matching, then the two transfer-matching passes. */
-  matchTransactions(): void {
-    this.matchParentChild();
+  /**
+   * Run order matching, then the two transfer-matching passes. The user's own
+   * links (`link` rules) come first; automatic matching handles the rest.
+   */
+  matchTransactions(edits: Iterable<TransactionEditData> = []): void {
+    const manual = this.manualMatches(edits);
+    this.matchParentChild(manual);
+    this.linkTransfersManually(manual);
 
     // Account payments, transfers and credits, recognized by name tags.
     this.matchInterAccountTransfer(
       (tx) => intersects(tx.transactionReason, NetInterAccount | TransactionReason.OtherCredit),
       undefined,
       PAYMENT_DAY_TOLERANCE,
+      true,
+      manual.unlinked,
     );
 
     // "Transfer" rows between two accounts at the same institution.
@@ -574,7 +592,50 @@ export class Transactions {
         institute(unmatchedTx) === institute(candidateTx) && mentionsTransfer(candidateTx),
       0.5,
       false,
+      manual.unlinked,
     );
+  }
+
+  /**
+   * Resolve the matching fields of the saved rules (`affectsMatching`) before
+   * any matching: later rules win, and a voided value returns a record to
+   * automatic matching. A link to a record that no longer exists is ignored.
+   */
+  private manualMatches(edits: Iterable<TransactionEditData>): ManualMatches {
+    const links = new Map<string, string>();
+    const unlinked = new Set<string>();
+    const adjusted = new Set<string>();
+    for (const edit of edits) {
+      if (!affectsMatching(edit)) continue;
+      const { link, adjustDetails } = edit.values!;
+      for (const { id } of this.filterTransactions(edit)) {
+        if (link) {
+          links.delete(id);
+          unlinked.delete(id);
+          const target = link.value?.transactionId;
+          if (target === null) unlinked.add(id);
+          else if (target && this.allItemsById.has(target)) links.set(id, target);
+        }
+        if (adjustDetails) {
+          if (adjustDetails.value) adjusted.add(id);
+          else adjusted.delete(id);
+        }
+      }
+    }
+    return { links, unlinked, adjusted };
+  }
+
+  /** Pair the transfers the user linked. A pair that can't be one is left to automatic matching. */
+  private linkTransfersManually({ links, unlinked }: ManualMatches): void {
+    for (const [id, targetId] of links) {
+      const tx = this.topItemsById.get(id);
+      const other = this.topItemsById.get(targetId);
+      if (!tx || !other || tx.requiresParent || other.requiresParent) continue;
+      if (tx.accountId === other.accountId || tx.amount !== -other.amount) continue;
+      if (tx.relatedTransferId != null || other.relatedTransferId != null) continue;
+      tx.matchInterAccount(other);
+      unlinked.delete(targetId);
+    }
   }
 
   /**
@@ -587,16 +648,17 @@ export class Transactions {
    * has tags) has a name containing one of the first account's
    * `interAccountNameTags` at the start of a word (so "chase" doesn't match
    * "purchase"). Order-history records and records already paired never take
-   * part. Ties keep collection order.
+   * part, nor do records the user unlinked. Ties keep collection order.
    */
   matchInterAccountTransfer(
     unmatchedFilter: (tx: Transaction) => boolean,
     matchedFilter?: (unmatchedTx: Transaction, candidateTx: Transaction) => boolean,
     dayTolerance: number = PAYMENT_DAY_TOLERANCE,
     enableNameTagFilter: boolean = true,
+    unlinked: ReadonlySet<string> = new Set(),
   ): void {
     const eligible = [...this.topLevelTransactions].filter(
-      (tx) => !this.getAccountInfo(tx.accountId).requiresParent,
+      (tx) => !this.getAccountInfo(tx.accountId).requiresParent && !unlinked.has(tx.id),
     );
     // Index by amount: the exact-opposite-amount condition is the most
     // selective, and scanning every record per transfer is quadratic.
@@ -656,21 +718,33 @@ export class Transactions {
    * 4. Relate each parent-child pair.
    * 5. For each parent, call `completeParent`; if incomplete, delegate to
    *    `matcher.handleIncompleteParent()`.
+   *
+   * Orders the user linked go to their charge first (several may share one),
+   * so automatic matching can't take it; unlinked orders stay unmatched.
    */
-  matchParentChild(): void {
+  matchParentChild(
+    manual: ManualMatches = { links: new Map(), unlinked: new Set(), adjusted: new Set() },
+  ): void {
+    const allParents = new Set<Transaction>();
+    for (const [id, chargeId] of manual.links) {
+      const order = this.topItemsById.get(id);
+      const charge = this.topItemsById.get(chargeId);
+      if (!order?.requiresParent || !charge || charge.requiresParent) continue;
+      this.relateParentChild(charge.id, order.id);
+      allParents.add(charge);
+    }
+
     // Find all top-level transactions requiring a parent, grouped by matcher
     const childrenByMatcher = new Map<ParentChildMatch, Transaction[]>();
 
     for (const tx of this.topLevelTransactions) {
-      if (!tx.requiresParent || tx.parentId != null) continue;
+      if (!tx.requiresParent || tx.parentId != null || manual.unlinked.has(tx.id)) continue;
 
       const matcher = this.getParentChildMatcher(tx);
       const arr = childrenByMatcher.get(matcher) ?? [];
       arr.push(tx);
       childrenByMatcher.set(matcher, arr);
     }
-
-    const allParents = new Set<Transaction>();
 
     for (const [matcher, children] of childrenByMatcher) {
       const childParents = matcher.getParents(children, this);
@@ -682,21 +756,33 @@ export class Transactions {
     }
 
     for (const parent of allParents) {
-      this.completeParentWithMatcher(parent);
+      this.completeParentWithMatcher(parent, manual.adjusted.has(parent.id));
     }
   }
 
   /**
    * Complete a parent transaction. If the parent is incomplete, try to
-   * handle the missing amount using the appropriate matcher.
+   * handle the missing amount using the appropriate matcher. When the user
+   * asked for it, an adjustment closes a gap of any size.
    */
-  private completeParentWithMatcher(parent: Transaction): void {
-    const result = parent.completeParent();
-    if (!result.isComplete) {
-      const matcher = this.getParentChildMatcher(parent, true);
-      if (matcher.handleIncompleteParent(parent, this, result.missingChildAmount)) {
-        parent.completeParent();
-      }
+  private completeParentWithMatcher(parent: Transaction, adjustAnyGap: boolean): void {
+    const { isComplete, missingChildAmount } = parent.completeParent();
+    if (isComplete) return;
+    const matcher = this.getParentChildMatcher(parent, true);
+    if (matcher.handleIncompleteParent(parent, this, missingChildAmount)) {
+      parent.completeParent();
+    } else if (adjustAnyGap) {
+      addAdjustmentChild(
+        parent,
+        this,
+        missingChildAmount,
+        missingChildAmount >= 0
+          ? TransactionReason.MatchAdjustmentCredit
+          : TransactionReason.MatchAdjustmentDebit,
+        'Adjustment',
+        'CreatedBy.ManualAdjustment',
+      );
+      parent.completeParent();
     }
   }
 

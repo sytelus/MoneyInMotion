@@ -13,7 +13,12 @@
 
 import type { AuditInfo } from './audit-info.js';
 import { createAuditInfo, updateAuditInfo } from './audit-info.js';
-import type { EditedValues, StatementCheck, TransactionEditData } from './transaction-edit.js';
+import type {
+  EditedValues,
+  ManualLink,
+  StatementCheck,
+  TransactionEditData,
+} from './transaction-edit.js';
 import { mergeEditedValues } from './transaction-edit.js';
 import {
   TransactionReason,
@@ -136,6 +141,12 @@ function validateMergedEdit(value: unknown, errors: string[]): void {
       typeof candidate.difference === 'number' &&
       Number.isFinite(candidate.difference) &&
       typeof candidate.note === 'string',
+    link: (candidate) =>
+      isRecord(candidate) &&
+      (candidate.transactionId === null || typeof candidate.transactionId === 'string'),
+    adjustDetails: (candidate) => typeof candidate === 'boolean',
+    notDuplicate: (candidate) => typeof candidate === 'boolean',
+    reviewed: (candidate) => typeof candidate === 'boolean',
     categoryPath: (candidate) =>
       Array.isArray(candidate) && candidate.every((part) => typeof part === 'string'),
   };
@@ -823,6 +834,27 @@ export class Transaction {
   get statementCheck(): StatementCheck | null {
     const ev = this.data.mergedEdit?.statementCheck;
     return ev && !ev.isVoided ? ev.value : null;
+  }
+
+  /** The user's own link (or explicit absence of one), or `null` when matching is automatic. */
+  get manualLink(): ManualLink | null {
+    const ev = this.data.mergedEdit?.link;
+    return ev && !ev.isVoided ? ev.value : null;
+  }
+
+  /** Whether the user asked for an adjustment that makes this charge's details add up. */
+  get adjustsDetails(): boolean {
+    return this.data.mergedEdit?.adjustDetails?.value === true;
+  }
+
+  /** Whether the user said this row is not a copy of a similar one. */
+  get isNotDuplicate(): boolean {
+    return this.data.mergedEdit?.notDuplicate?.value === true;
+  }
+
+  /** Whether the user accepted this record as it is, so it needs no review. */
+  get isReviewed(): boolean {
+    return this.data.mergedEdit?.reviewed?.value === true;
   }
 
   /** The category path from merged edits, or an empty array. */

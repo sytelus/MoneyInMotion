@@ -107,6 +107,16 @@ rules processed, unavailable rule targets). Record counts include order
 parents and children, so they are not spending totals. **Upload history**
 lists retained manifests, and each receipt can be downloaded as JSON.
 
+**Undo an upload** (Upload history, `services/import-undo-service.ts`) takes
+the files it stored out of the account folders again and rebuilds. Nothing is
+lost: the upload's own copies stay in `staging/<batch>/files`. A file stays in
+place, with the reason shown, when it was changed since, its staging copy is
+missing or damaged, or a later upload contained the same file. If the rebuild
+fails, every file is put back. Rules that name the removed transactions are
+kept and apply again if the files are imported later. The receipt records when
+it was undone. Files copied into the folders by hand have no receipt: delete
+them yourself and rebuild.
+
 ## Rebuild
 
 Every upload is followed by a full, deterministic rebuild over all
@@ -167,6 +177,22 @@ ambiguous columns, non-empty overflow cells, numbers with trailing text, and
 impossible dates fail the rebuild instead of being silently truncated. One
 narrow recovery exists for legacy rows whose unquoted final amount contains a
 thousands separator. Add a sanitized fixture before changing any parser.
+
+## Missing statements
+
+The **Missing statements** tab (`lib/statement-coverage.ts` in the website)
+lists the date ranges to download, largest estimated spending first, and a
+month-by-month grid for each bank and card account. A gap is:
+
+- for a card, a payment whose billing period has no lines (consecutive
+  periods are joined), or lines that add up to less than was paid; and
+- for a bank account, or a card with at least 5 records in a typical month, a
+  whole month without a single record between its first and last one. Nothing
+  stands in for that spending ("Not counted"), because no payment shows how
+  much it was.
+
+Nothing after an account's last record is listed, only that nothing newer is
+imported. Order history and PayPal have no regular statements to miss.
 
 ## What the stored evidence can and cannot prove
 

@@ -26,6 +26,16 @@ transaction IDs. Accepted changes save immediately, and previews save nothing.
   or the statement's details panel. Rule Studio shows it but doesn't edit it.
   See [Checked statements](financial-reports.md#checked-statements).
 
+- **Decisions** set by one click on the Review page or in a transaction's
+  details; Rule Studio shows them without editing them:
+
+  | Field           | Meaning                                                                                      |
+  | --------------- | -------------------------------------------------------------------------------------------- |
+  | `link`          | The charge an order belongs to, or a transfer's other side; `null` keeps the record unlinked |
+  | `adjustDetails` | Add an adjustment so the charge's order details add up, whatever the gap                     |
+  | `notDuplicate`  | This row and the similar one in another file are two purchases: count both                   |
+  | `reviewed`      | Accept the record as it is: it leaves the review lists. Totals don't change                  |
+
 The exact request format is in [api.md](api.md#post-apitransaction-edits).
 
 ## How replay works
@@ -37,6 +47,12 @@ The exact request format is in [api.md](api.md#post-apitransaction-edits).
   produced. This applies on create, edit, delete, quick
   correction, and rebuild, so a rule can't stop matching itself by changing
   the field it tests.
+- `link` and `adjustDetails` are the exception to "after matching": they
+  decide the matching itself, so saving or removing one parses and matches
+  the statements again (about two seconds), and they must name exact records.
+  Links you made come first and automatic matching handles the rest. A link
+  that can't exist is refused; one whose record is gone is ignored. See
+  [domain-rules.md](domain-rules.md#relationship-matching).
 - Corrected amount, date, and type drive every total. A date correction moves
   the record to another period.
 - **Deleting** a rule replays the remaining rules, so an earlier rule may take
@@ -91,7 +107,9 @@ included, and:
 The previous edits file gets a timestamped backup. There is no per-rule
 history. The quick edits save without a preview and rely on the `previous`
 check alone: **Set category** with its Undo, a single record's review mark,
-and marking a statement as checked with its **Undo check**. Every other
+marking a statement as checked with its **Undo check**, and the one-click
+answers on the Review page and links in a transaction's details, each with
+**Undo**. Every other
 change, including any delete in Rule Studio, needs a preview and a
 confirmation. A save rejected as stale (409) fetches a fresh preview before
 it can be saved again.

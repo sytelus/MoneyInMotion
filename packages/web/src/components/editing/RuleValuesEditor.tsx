@@ -33,8 +33,11 @@ export function RuleValuesEditor({
             <div key={key} className="space-y-1 rounded-md border border-border p-3 text-sm">
               <p className="font-medium">{label}</p>
               <p className="text-muted-foreground">
-                {ruleChangesLabel({ [key]: field }).replace(`${label}: `, '')}. Change it on the
-                Review page.
+                {ruleChangesLabel({ [key]: field }).replace(`${label}: `, '')}. Change it{' '}
+                {key === 'statementCheck' || key === 'reviewed'
+                  ? 'on the Review page'
+                  : 'in the transaction’s details'}
+                .
               </p>
             </div>
           );

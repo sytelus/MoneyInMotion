@@ -12,7 +12,8 @@
  * most one other, so two real purchases on one day stay two whenever both
  * files list both. The counted copy is the one with a real post date (one
  * that differs from its transaction date), else the one with details below
- * it, else the earlier-imported one.
+ * it, else the earlier-imported one. A row the user marked "not a duplicate"
+ * (`notDuplicate`) is never paired.
  */
 import type { Transaction, Transactions } from '@moneyinmotion/core';
 
@@ -46,6 +47,7 @@ function preferred(a: Transaction, b: Transaction): [keep: Transaction, drop: Tr
 export function findDuplicateRows(transactions: Transactions): DuplicateRows {
   const groups = new Map<string, Transaction[]>();
   for (const tx of transactions.topLevelTransactions) {
+    if (tx.isNotDuplicate) continue;
     const key = `${tx.accountId}\u0001${tx.transactionDate.slice(0, 10)}\u0001${cents(tx.amount)}`;
     const group = groups.get(key);
     if (group) group.push(tx);

@@ -116,7 +116,7 @@ The [code map](architecture.md#code-map) shows where each kind of code lives.
   (`playwright.config.ts`; `e2e/teardown.ts` removes the folder afterwards).
   It creates accounts, uploads `e2e/fixtures/statements`, checks the Overview
   figures, saves an income decision and reloads, sets a merchant's category
-  and undoes it, and creates a backup. Run
+  and undoes it, undoes the upload, and creates a backup. Run
   `npx playwright install chromium` once per machine. Add a step only when a
   workflow spans pages or depends on the real server; everything else belongs
   in Vitest.

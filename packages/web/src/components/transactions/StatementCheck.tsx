@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import type { Transactions } from '@moneyinmotion/core';
 import { useManageRules } from '../../api/hooks.js';
-import { FLAGGED, type CardStatement } from '../../lib/card-statements.js';
+import { FLAGGED, cardStatementsOf, type CardStatement } from '../../lib/card-statements.js';
+import { suggestedCheckNote } from '../../lib/review-suggestions.js';
 import { statementCheckChange } from '../../lib/statement-checks.js';
 import { formatCurrency } from '../../lib/utils.js';
 import { Button } from '../ui/button.js';
@@ -27,7 +28,11 @@ export function StatementCheck({
   const manageRules = useManageRules();
   const check = statement.check;
   const [editing, setEditing] = useState(startEditing);
-  const [note, setNote] = useState(check?.current ? check.note : '');
+  const [note, setNote] = useState(() =>
+    check?.current
+      ? check.note
+      : suggestedCheckNote(statement, cardStatementsOf(transactions).statements),
+  );
   const [error, setError] = useState<string | null>(null);
   if (!FLAGGED.has(statement.status) && !check) return null;
 

@@ -63,7 +63,7 @@ describe('Review page', () => {
     expect(statements).toHaveTextContent(
       '$300.00 paid to cards over 1 billing period has no statement lines',
     );
-    expect(screen.getByRole('region', { name: 'Records to check' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'What is left' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Rules' })).toBeInTheDocument();
   });
 
@@ -88,5 +88,31 @@ describe('Review page', () => {
       value: { difference: -10, note: 'Cash refund at the store' },
       isVoided: false,
     });
+  });
+
+  it('categorizes the ticked merchants and offers Undo', () => {
+    mutate.mockReset();
+    mutate.mockImplementation((_changes, options) => options.onSuccess());
+    useTransactionsMock.mockReturnValue({ data: snapshot(), isLoading: false, error: null });
+    render(
+      <MemoryRouter>
+        <ReviewPage />
+      </MemoryRouter>,
+    );
+    const table = screen.getByRole('region', { name: 'Merchants without a category' });
+    // "Grocery" comes with a suggestion and is ticked; "Books" needs an answer.
+    expect(within(table).getByLabelText('Include Grocery')).toBeChecked();
+    fireEvent.click(within(table).getByLabelText('Include Grocery'));
+    fireEvent.change(within(table).getByLabelText('Category for Books'), {
+      target: { value: 'Fun / Books' },
+    });
+    fireEvent.click(within(table).getByRole('button', { name: 'Categorize 1 merchant' }));
+    const [[change]] = mutate.mock.calls[0]!;
+    expect(change.next).toMatchObject({
+      scopeFilters: [{ parameters: ['Books'] }],
+      values: { categoryPath: { value: ['Fun', 'Books'] } },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(mutate.mock.calls[1]![0]).toEqual([{ previous: change.next, next: null }]);
   });
 });

@@ -11,6 +11,13 @@ import { duplicateRowsOf } from './duplicates.js';
 
 /**
  * Same accounting grain as NetAggregator: completed children replace parents.
+ * Two kinds of record are never replaced by their details, because the same
+ * money is counted elsewhere:
+ * - an order no payment is linked to (its items would look like purchases of
+ *   their own, next to the payment that isn't known to be theirs); and
+ * - one side of a transfer, such as a card charge that funded a PayPal
+ *   purchase: the purchase on the other side counts.
+ *
  * A second copy of a row from an overlapping file (`duplicates.ts`) is left out.
  */
 export function reportingTransactions(transactions: Transactions): Transaction[] {
@@ -18,7 +25,9 @@ export function reportingTransactions(transactions: Transactions): Transaction[]
   const result: Transaction[] = [];
   const visit = (tx: Transaction) => {
     const children = Object.keys(tx.children ?? {});
-    if (!children.length || tx.hasMissingChild) result.push(tx);
+    const unmatchedOrder = tx.requiresParent && !tx.parentId;
+    if (!children.length || tx.hasMissingChild || unmatchedOrder || tx.relatedTransferId)
+      result.push(tx);
     else for (const id of children) visit(transactions.getTransaction(id)!);
   };
   for (const tx of transactions.topLevelTransactions) if (!duplicates.has(tx.id)) visit(tx);

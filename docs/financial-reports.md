@@ -36,6 +36,9 @@ separately and don't prove that every statement for the period was imported.
    payment once. [Card statements](#card-statements) add the level above: a
    bank payment to a card, whose details are the card's lines for the period
    it paid.
+   An order no payment is linked to isn't replaced by its items, and neither
+   is one side of a transfer (a card charge that funded a PayPal purchase):
+   that money is counted elsewhere.
 3. Use corrected dates, amounts, types, categories, and names. A refund counts
    on its charge's date ([Refunds](#refunds)).
 4. Compare UTC calendar days against the inclusive selected range, and filter by
@@ -204,7 +207,8 @@ never changed.
 ## Breakdowns and drill-downs
 
 Category and merchant panels show spending net of refunds; groups whose net
-spending is zero or negative are hidden. "Where income comes from" groups
+spending is zero or negative are hidden. Shipping, tax, and discount lines of
+an order take the category of its largest categorized item. "Where income comes from" groups
 income by payer. Every figure links to the transaction list with the same
 population (`flow=income|spending|undecided|investment|cashflow`), and a
 spending drill-down by category uses the same inherited refund category.
@@ -242,8 +246,9 @@ look after an import, and the import and rebuild results link to it:
    includes "No payment found"), then the flagged statements, largest
    difference first, each with **Checked…**, then the checked ones;
 3. rows found in two files;
-4. the Overview's review queues (below) for all dates; and
-5. Rule Studio's issue count. It adds up the counts on the
+4. the Overview's review queues (below) for all dates;
+5. the [suggested answers](#suggested-answers); and
+6. Rule Studio's issue count. It adds up the counts on the
    [rule health](edits-and-rules.md#rule-health) cards, so a rule with two
    issues counts twice, and category conflicts count merchants.
 
@@ -255,14 +260,48 @@ the selected period and account:
 | Income or refund?                 | Undecided credits                                                                  | `basis=reporting` |
 | Card statements that don't add up | Flagged, unchecked statements whose **closing date** is in the period              | `/review`         |
 | Marked for review                 | Records marked for review, including parent payments                               | `basis=records`   |
-| Needs a category                  | Reporting items with neither a user nor a statement category                       | `basis=reporting` |
+| Needs a category                  | Spending with neither your category nor the statement's; not shipping or tax lines | `basis=reporting` |
 | Unmatched order details           | Order records without a linked payment                                             | `basis=records`   |
 | Incomplete payment details        | Payments whose linked order amounts don't cover them (the payment is counted once) | `basis=records`   |
 
 `basis=records` queues inspect the **full source graph**, including parent
 records replaced by details in reporting; their counts are not financial
 totals. `basis=reporting` queues use the reporting population, so their counts
-agree with the visible items.
+agree with the visible items. `reviewTests()` in `lib/financial-reports.ts`
+defines each queue for the counts and the transaction filter alike. Records
+you accepted as they are (`reviewed`) are in none of them, except your own
+review marks.
+
+### Suggested answers
+
+`lib/review-suggestions.ts` works out answers from fixed rules each time the
+page loads. **Nothing about a suggestion is stored.** Accepting one saves an
+ordinary rule and "leave" saves a `reviewed` rule; either way the item is no
+longer pending, so it and its suggestion disappear, and there is nothing to
+clean up. Answers that match an existing quick rule are added to it
+(`lib/record-rules.ts`), so hundreds of decisions stay a handful of rules.
+Each save offers **Undo**.
+
+| Item                   | Suggestion                                                                                                  | Alternatives               |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Merchant, no category  | See below. Saved for the merchant, so future imports are covered                                            | Type another, or **Leave** |
+| Income or refund       | Against spending when it equals an earlier charge on the account (120 days) or is on a card                 | **Income**                 |
+| Order, possible charge | An unused charge from the store within 5 days and 10% of the amount; linking adds an adjustment for the gap | **Leave unmatched**        |
+| Orders, no charge      | **Leave unmatched** per reason: before your first statement, card lines missing, gift card, or none found   | Link it from its details   |
+| Details don't add up   | An adjustment for the difference when it is at most 10% of the payment                                      | **Leave as one payment**   |
+| Row in two files       | **Same purchase** (one copy counts)                                                                         | **Two purchases**          |
+| Card statement         | A note that explains the likely cause, ready to edit                                                        | Your own note              |
+
+**Categories** (`lib/category-suggestions.ts`) use, in order: a merchant you
+already categorized under another spelling; a word in the name that at least
+three of your merchants share and 90% of them agree on; and a built-in word
+list, translated to the closest category you use. When the evidence agrees
+only on a broader category, that one is suggested. Stores that sell
+everything (Amazon, PayPal, checks) get none. To measure a change to these
+rules, use `suggest(name, except)`, which leaves one merchant out of the
+evidence, and compare with the category you gave it; when written, 92% of
+same-merchant, 100% of shared-word (12 cases), and 80% of word-list
+suggestions gave the right category or a broader one.
 
 ## Transfers and linked accounts
 
@@ -310,6 +349,9 @@ aggregate CSV. Printing is not a second calculation implementation.
 | `lib/card-statements.ts`                         | Payments, billing periods, running balance, statuses, estimates; `loadTransactions()`.           |
 | `lib/duplicates.ts`                              | Duplicate rows across overlapping files.                                                         |
 | `lib/statement-checks.ts`                        | The rule change that marks a statement as checked or undoes it.                                  |
+| `lib/review-suggestions.ts`                      | Suggested answers for the Review page.                                                           |
+| `lib/category-suggestions.ts`                    | Category suggestions from your own choices and a word list.                                      |
+| `lib/statement-coverage.ts`                      | Which statements are missing, by account.                                                        |
 | `pages/ReportsPage.tsx`                          | API loading/empty/error states, date/account scope, overview composition, export/print actions.  |
 | `pages/ReviewPage.tsx`                           | The Review page.                                                                                 |
 | `components/reports/ActivityChart.tsx`           | Bounded trend chart, accessible exact-value table, period drill-downs.                           |
@@ -334,6 +376,8 @@ Tests live in `packages/web/__tests__/`:
 - `lib/cash-flow.test.ts`: classification and refund links;
 - `lib/card-statements.test.ts`: payments, billing periods, statuses, the
   running balance, estimates, duplicate rows, and statement checks;
+- `lib/review-suggestions.test.ts`: suggestions, the rules they save and
+  undo, manual links, and missing statements;
 - `pages/ReportsPage.test.tsx`: the initial period, exact URL drill-downs,
   daily and monthly charts, exports, print, and loading, error, and empty
   states;

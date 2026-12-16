@@ -17,8 +17,14 @@ import { RuleChangePreview } from './RuleChangePreview.js';
  * selected records disagree, start empty rather than proposing one record's
  * value for all of them.
  */
-function defaultValues(transactions: Transaction[], field?: keyof EditedValues): EditedValues {
-  if (!field || field === 'statementCheck') return {};
+/** Fields set by their own screens, never by this editor. */
+type ElsewhereField = 'statementCheck' | 'link' | 'adjustDetails' | 'notDuplicate' | 'reviewed';
+
+function defaultValues(
+  transactions: Transaction[],
+  field?: Exclude<keyof EditedValues, ElsewhereField>,
+): EditedValues {
+  if (!field) return {};
   const current = (tx: Transaction): string | number | boolean | string[] => {
     switch (field) {
       case 'categoryPath':
@@ -62,7 +68,7 @@ export function TransactionEditWorkflow({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved?: (result: RuleChangeResult) => void;
-  initialField?: keyof EditedValues;
+  initialField?: Exclude<keyof EditedValues, ElsewhereField>;
   initialValues?: EditedValues;
 }) {
   const collection = useTransactionsStore((state) => state.transactions);

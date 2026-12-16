@@ -159,10 +159,45 @@ export function statementsToReview(
   );
 }
 
+/** Shipping, tax, discount, or adjustment line that matching added to an order. */
+export function isOrderExtra(tx: Transaction): boolean {
+  return tx.importId.startsWith('CreatedBy.') && tx.parentId != null;
+}
+
+export type ReviewKind = 'flagged' | 'unmatched' | 'incomplete' | 'uncategorized';
+
+/**
+ * What each review list holds; the counts and the transaction filters share
+ * these. Records the user accepted as they are (`reviewed`) are left out.
+ */
+export function reviewTests(
+  transactions: Transactions,
+): Record<ReviewKind, (tx: Transaction) => boolean> {
+  const { kindOf } = cashFlowContext(transactions);
+  return {
+    flagged: (tx) => tx.isUserFlagged === true,
+    unmatched: (tx) => !tx.isReviewed && transactionBucket(tx) === 'Unmatched',
+    incomplete: (tx) =>
+      !tx.isReviewed &&
+      tx.hasMissingChild &&
+      !tx.relatedTransferId &&
+      Object.keys(tx.children ?? {}).length > 0,
+    // Only spending is reported by category. Shipping and tax follow their order's items.
+    uncategorized: (tx) =>
+      !tx.isReviewed &&
+      !tx.categoryPath.length &&
+      !tx.providerCategoryName &&
+      !isOrderExtra(tx) &&
+      kindOf(tx) === 'spending',
+  };
+}
+
 /**
  * Category used for spending: the user's or statement's category, except that
- * an uncategorized refund inherits the category of the charge it reverses, so
- * a returned jacket reduces "Clothing" rather than "Uncategorized".
+ * - an uncategorized refund inherits the category of the charge it reverses, so
+ *   a returned jacket reduces "Clothing" rather than "Uncategorized"; and
+ * - shipping, tax, and discounts inherit the category of the order's largest
+ *   categorized item.
  */
 export function spendingCategory(
   transactions: Transactions,
@@ -171,6 +206,13 @@ export function spendingCategory(
 ) {
   const own = transactionCategory(tx);
   if (own !== 'Uncategorized') return own;
+  if (isOrderExtra(tx)) {
+    const items = Object.keys(transactions.getTransaction(tx.parentId!)?.children ?? {})
+      .map((id) => transactions.getTransaction(id)!)
+      .filter((item) => !isOrderExtra(item) && transactionCategory(item) !== 'Uncategorized')
+      .sort((a, b) => a.correctedAmount - b.correctedAmount || a.id.localeCompare(b.id));
+    return items[0] ? transactionCategory(items[0]) : own;
+  }
   const chargeId = refunds.chargeOf.get(tx.id);
   const charge = chargeId ? transactions.getTransaction(chargeId) : undefined;
   return charge ? transactionCategory(charge) : own;
@@ -271,6 +313,7 @@ export function buildFinancialReport(transactions: Transactions, scope: ReportSc
     (row) => !['Transfers', 'Unmatched'].includes(transactionBucket(row)),
   );
   const { kindOf, refunds } = cashFlowContext(transactions);
+  const tests = reviewTests(transactions);
   const spendingRows = rows.filter((row) => kindOf(row) === 'spending');
   const incomeRows = rows.filter((row) => kindOf(row) === 'income');
   const accountTitle = (id: string) => transactions.getAccountInfo(id).title || id;
@@ -304,13 +347,10 @@ export function buildFinancialReport(transactions: Transactions, scope: ReportSc
     },
     review: {
       // Inspect the full graph: flags on replaced parent payments still matter.
-      flagged: records.filter((row) => row.isUserFlagged).length,
-      incomplete: records.filter(
-        (row) => row.hasMissingChild && Object.keys(row.children ?? {}).length > 0,
-      ).length,
-      unmatched: records.filter((row) => transactionBucket(row) === 'Unmatched').length,
-      uncategorized: rows.filter((row) => !row.categoryPath.length && !row.providerCategoryName)
-        .length,
+      flagged: records.filter(tests.flagged).length,
+      incomplete: records.filter(tests.incomplete).length,
+      unmatched: records.filter(tests.unmatched).length,
+      uncategorized: rows.filter(tests.uncategorized).length,
       undecided: rows.filter((row) => kindOf(row) === 'undecided').length,
       statements: statementsToReview(transactions, scope).length,
     },

@@ -117,7 +117,8 @@ export class GenericTxParentChildMatcher implements ParentChildMatch {
     }
 
     if (isMissingAmountTolerable(parent, missingChildAmount)) {
-      const finalMissingAmount = -1 * missingChildAmount;
+      // The gap is the charge minus its details, so adding it closes the gap.
+      const finalMissingAmount = missingChildAmount;
       addAdjustmentChild(
         parent,
         availableTransactions,

@@ -19,6 +19,9 @@ const valueLabels: Record<string, string> = {
 function displayValue(key: string, value: unknown): string {
   if (value == null || value === '' || (Array.isArray(value) && value.length === 0)) return 'None';
   if (Array.isArray(value)) return value.join(' / ');
+  if (key === 'linkedTo') return 'A linked record';
+  if (key === 'statementCheck')
+    return `${formatCurrency((value as { difference: number }).difference)} accepted`;
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (key === 'amount' && typeof value === 'number') return formatCurrency(value);
   if (key === 'date' && typeof value === 'string') return formatDate(value);

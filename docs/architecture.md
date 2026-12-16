@@ -81,6 +81,11 @@ financial-reports.ts        the Overview: reporting grain, periods, breakdowns, 
 statement-checks.ts         marking a flagged statement as checked (a rule)
 rules.ts, rule-effects.ts   rule fields and labels; which rules changed which records
 rule-diagnostics.ts         Rule Studio's health checks and fixes
+review-suggestions.ts       suggested answers for the Review page
+category-suggestions.ts     category suggestions from your own choices and a word list
+record-rules.ts             one-click decisions as rules, and undoing them
+links.ts                    linking orders and transfers by hand
+statement-coverage.ts       which statements are missing
 transaction-explorer.ts     reporting items, the Transactions page's grouping, transaction CSV
 transaction-navigation.ts   the URL contract every drill-down uses
 transaction-provenance.ts   source file, row and correction chain in transaction details

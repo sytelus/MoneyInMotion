@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import {
@@ -18,6 +18,10 @@ import {
   flattenExplorer,
   transactionsCsv,
 } from '../../src/lib/transaction-explorer.js';
+
+vi.mock('../../src/api/hooks.js', () => ({
+  useManageRules: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 
 function fixture(count = 1) {
   const transactions = new Transactions('test');

@@ -7,6 +7,7 @@
 import {
   ScopeType,
   TransactionEdits,
+  affectsMatching,
   type TransactionEditData,
   type Transactions,
   type Transaction,
@@ -39,11 +40,38 @@ function effectiveValues(tx: Transaction) {
     note: tx.note,
     flagged: tx.isUserFlagged,
     statementCheck: tx.statementCheck,
+    linkedTo: tx.parentId ?? tx.relatedTransferId ?? null,
+    notDuplicate: tx.isNotDuplicate,
+    reviewed: tx.isReviewed,
   };
 }
 
-/** Validate the whole batch, then replay off to the side (also used for previews). */
-export function prepareRuleChanges(current: Transactions, changes: RuleChange[]) {
+/** A link the user asked for must exist afterwards; matching skips impossible ones silently. */
+function assertLinksApplied(candidate: Transactions, changes: RuleChange[]): void {
+  for (const { next } of changes) {
+    const target = next?.values?.link?.value?.transactionId;
+    if (!target) continue;
+    for (const { id } of candidate.filterTransactions(next)) {
+      const tx = candidate.getTransaction(id)!;
+      if (tx.parentId !== target && tx.relatedTransferId !== target) {
+        throw new RuleConflictError(
+          'These two records can’t be linked. An order links to a payment that isn’t an order itself; a transfer links two accounts with exactly opposite amounts, neither already linked. Unlink the other record first if it is.',
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Validate the whole batch, then replay off to the side (also used for previews).
+ * Changes to links alter how records are matched, which `rebuild` does from the
+ * statements; every other change replays over the records already matched.
+ */
+export function prepareRuleChanges(
+  current: Transactions,
+  changes: RuleChange[],
+  rebuild: (edits: TransactionEdits) => Transactions,
+) {
   const old = current.getClonedEdits();
   for (const tx of current.allParentChildTransactions) {
     if (
@@ -90,7 +118,11 @@ export function prepareRuleChanges(current: Transactions, changes: RuleChange[])
     if (replacement) edits.add(replacement);
   }
   for (const { previous, next } of changes) if (!previous && next) edits.add(next);
-  const candidate = current.withReplayedEdits(edits);
+  const relink = changes.some(
+    ({ previous, next }) => affectsMatching(previous) || affectsMatching(next),
+  );
+  const candidate = relink ? rebuild(edits) : current.withReplayedEdits(edits);
+  if (relink) assertLinksApplied(candidate, changes);
   let affectedTransactionsCount = 0;
   const samples: Array<{
     id: string;
@@ -99,7 +131,10 @@ export function prepareRuleChanges(current: Transactions, changes: RuleChange[])
   }> = [];
   for (const tx of current.allParentChildTransactions) {
     const before = effectiveValues(tx);
-    const after = effectiveValues(candidate.getTransaction(tx.id)!);
+    const changed = candidate.getTransaction(tx.id);
+    // Adjustment lines made by matching can come and go with a link.
+    if (!changed) continue;
+    const after = effectiveValues(changed);
     if (!isDeepStrictEqual(before, after)) {
       affectedTransactionsCount++;
       if (samples.length < 10) samples.push({ id: tx.id, before, after });

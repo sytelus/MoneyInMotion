@@ -54,6 +54,8 @@ export {
   voidedEditValue,
   type EditedValues,
   type StatementCheck,
+  type ManualLink,
+  affectsMatching,
   mergeEditedValues,
   type TransactionEditData,
 } from './transaction-edit.js';

@@ -1,13 +1,14 @@
 import React, { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { loadTransactions } from '../lib/card-statements.js';
-import { ArrowUpRight, FileText, FolderTree, History, UploadCloud } from 'lucide-react';
+import { ArrowUpRight, CalendarX2, FileText, FolderTree, History, UploadCloud } from 'lucide-react';
 import { useAccounts, useTransactions } from '../api/hooks.js';
 import { Header } from '../components/layout/Header.js';
 import { buttonClassName, Button } from '../components/ui/button.js';
 import { StatementFolderUpload } from '../components/importing/StatementFolderUpload.js';
 import { ExistingStatements } from '../components/importing/ExistingStatements.js';
 import { SourceInventory } from '../components/importing/SourceInventory.js';
+import { MissingStatements } from '../components/importing/MissingStatements.js';
 import { UploadHistory } from '../components/importing/UploadHistory.js';
 import { Notice } from '../components/ui/notice.js';
 import { StatementExplorer } from '../components/importing/StatementExplorer.js';
@@ -16,6 +17,7 @@ import { Select } from '../components/ui/select.js';
 
 const workspaceTabs = [
   { id: 'upload', label: 'Import statements', Icon: UploadCloud },
+  { id: 'missing', label: 'Missing statements', Icon: CalendarX2 },
   { id: 'files', label: 'Statement explorer', Icon: FolderTree },
   { id: 'sources', label: 'Imported transactions by file', Icon: FileText },
   { id: 'history', label: 'Upload history', Icon: History },
@@ -32,10 +34,7 @@ export function ImportsPage() {
   );
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
-  const tab =
-    requestedTab === 'sources' || requestedTab === 'history' || requestedTab === 'files'
-      ? requestedTab
-      : 'upload';
+  const tab = workspaceTabs.find((item) => item.id === requestedTab)?.id ?? 'upload';
   const setTab = (next: WorkspaceTab) => {
     setSearchParams(next === 'upload' ? {} : { tab: next });
   };
@@ -47,7 +46,8 @@ export function ImportsPage() {
           <div>
             <h1>Statements &amp; imports</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Import statements, browse stored files and review previous uploads.
+              Import statements, see which ones are missing, browse stored files, and review or undo
+              previous uploads.
             </p>
           </div>
           <Link to="/accounts" className={buttonClassName({ variant: 'outline' })}>
@@ -107,7 +107,7 @@ export function ImportsPage() {
             )}
           </div>
         )}
-        {tab === 'sources' && (
+        {(tab === 'sources' || tab === 'missing') && (
           <>
             {snapshot.isLoading && <p role="status">Loading statement sources…</p>}
             {snapshot.error && (
@@ -124,7 +124,8 @@ export function ImportsPage() {
                 was changed.
               </Notice>
             )}
-            {transactions && <SourceInventory transactions={transactions} />}
+            {transactions && tab === 'sources' && <SourceInventory transactions={transactions} />}
+            {transactions && tab === 'missing' && <MissingStatements transactions={transactions} />}
           </>
         )}
         {tab === 'history' && <UploadHistory />}

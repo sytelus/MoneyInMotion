@@ -11,6 +11,7 @@
 import { z } from 'zod';
 import {
   ScopeType,
+  affectsMatching,
   createScopeFilter,
   parseDate,
   validateScopeFilter,
@@ -105,6 +106,12 @@ function buildEditedValuesSchema(allowEmptyValues: boolean) {
       statementCheck: editValueSchema(
         z.object({ difference: z.number().finite(), note: z.string().max(10_000) }).strict(),
       ),
+      link: editValueSchema(
+        z.object({ transactionId: z.string().trim().min(1).max(200).nullable() }).strict(),
+      ),
+      adjustDetails: editValueSchema(z.boolean()),
+      notDuplicate: editValueSchema(z.boolean()),
+      reviewed: editValueSchema(z.boolean()),
     })
     .strict();
 
@@ -131,7 +138,16 @@ function buildTransactionEditSchema(allowEmptyValues: boolean) {
       values: buildEditedValuesSchema(allowEmptyValues),
       sourceId: z.string().trim().min(1).max(200),
     })
-    .strict();
+    .strict()
+    .refine(
+      (edit) =>
+        !affectsMatching(edit as Pick<TransactionEditData, 'values'>) ||
+        edit.scopeFilters.some((scope) => scope.type === ScopeType.TransactionId),
+      {
+        path: ['scopeFilters'],
+        message: 'A link or details adjustment must name exact transactions.',
+      },
+    );
 }
 
 /** A new rule must set at least one field to a non-empty value. */

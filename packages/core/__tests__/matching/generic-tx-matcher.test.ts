@@ -134,20 +134,20 @@ describe('GenericTxParentChildMatcher.handleIncompleteParent', () => {
     const result = matcher.handleIncompleteParent(parent, txns, 0.3);
     expect(result).toBe(true);
 
-    // Should have created an adjustment child with amount = -0.30
+    // The charge is 0.30 less than its details, so the adjustment is a 0.30 credit.
     const children = parent.children;
     expect(children).not.toBeNull();
     const childIds = Object.keys(children!);
     expect(childIds.length).toBe(1);
 
     const childData = children![childIds[0]!]!;
-    expect(childData.amount).toBe(-0.3);
-    expect(childData.transactionReason).toBe(TransactionReason.MatchAdjustmentDebit);
+    expect(childData.amount).toBe(0.3);
+    expect(childData.transactionReason).toBe(TransactionReason.MatchAdjustmentCredit);
     expect(childData.entityName).toContain('Adjustment');
     expect(childData.entityName).toContain(parent.entityName);
   });
 
-  it('should create MatchAdjustmentCredit for negative missing amount', () => {
+  it('should create MatchAdjustmentDebit for negative missing amount', () => {
     const matcher = new GenericTxParentChildMatcher();
     const { txns, parent } = makePopulatedTransactions();
 
@@ -161,8 +161,8 @@ describe('GenericTxParentChildMatcher.handleIncompleteParent', () => {
     expect(childIds.length).toBe(1);
 
     const childData = children![childIds[0]!]!;
-    expect(childData.amount).toBe(0.2);
-    expect(childData.transactionReason).toBe(TransactionReason.MatchAdjustmentCredit);
+    expect(childData.amount).toBe(-0.2);
+    expect(childData.transactionReason).toBe(TransactionReason.MatchAdjustmentDebit);
   });
 
   it('should return false for intolerable missing amount', () => {

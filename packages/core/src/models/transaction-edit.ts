@@ -264,6 +264,40 @@ export interface EditedValues {
    * difference. Set on one line of the statement; see {@link StatementCheck}.
    */
   statementCheck?: EditValue<StatementCheck> | null;
+
+  /**
+   * The user's own link, used instead of automatic matching; see
+   * {@link ManualLink}. Only rules on exact records may set it.
+   */
+  link?: EditValue<ManualLink> | null;
+
+  /** Add an adjustment so an order's details add up to this charge, whatever the gap. */
+  adjustDetails?: EditValue<boolean> | null;
+
+  /** This row and the similar one in another file are two real records: count both. */
+  notDuplicate?: EditValue<boolean> | null;
+
+  /** The user accepts this record as it is: leave it off the review lists. */
+  reviewed?: EditValue<boolean> | null;
+}
+
+/**
+ * A relationship chosen by the user: the charge an order was paid with, or
+ * the other side of a transfer. `null` means "not linked to anything".
+ */
+export interface ManualLink {
+  transactionId: string | null;
+}
+
+/**
+ * Fields that change how records are matched to each other. Matching runs on
+ * the parsed statements, so saving one of these rebuilds the history.
+ */
+export const MATCHING_FIELDS = ['link', 'adjustDetails'] as const;
+
+/** True when a rule takes part in matching (see {@link MATCHING_FIELDS}). */
+export function affectsMatching(edit: Pick<TransactionEditData, 'values'> | null): boolean {
+  return MATCHING_FIELDS.some((field) => edit?.values?.[field] != null);
 }
 
 /**
@@ -323,6 +357,10 @@ export function mergeEditedValues(
   mergeField('note');
   mergeField('categoryPath');
   mergeField('statementCheck');
+  mergeField('link');
+  mergeField('adjustDetails');
+  mergeField('notDuplicate');
+  mergeField('reviewed');
 
   return target;
 }

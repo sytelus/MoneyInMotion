@@ -206,6 +206,15 @@ Each edit has `id`, `auditInfo`, `scopeFilters` (1–20), `values`, and
 | `note`              | Text                                                                   |
 | `isFlagged`         | `true` or `false`: **Mark for review**                                 |
 | `statementCheck`    | `{ "difference": <number>, "note": <text> }`: a checked card statement |
+| `link`              | `{ "transactionId": <id> }`, or `null` as the ID for "not linked"      |
+| `adjustDetails`     | `true`: adjust an order's details to the charge                        |
+| `notDuplicate`      | `true`: count this row although a similar one exists                   |
+| `reviewed`          | `true`: accepted as it is                                              |
+
+The last four record decisions and follow
+[edits-and-rules.md](edits-and-rules.md#what-a-rule-is). `link` and
+`adjustDetails` need a transaction-ID scope, and saving or removing one
+matches the statements again.
 
 Each field is `{ "value": …, "isVoided": false }` to set it,
 `{ "value": null, "isVoided": true }` to restore the imported value, or left
@@ -242,7 +251,8 @@ response has `revision`, `affectedTransactionsCount`, `totalRules`, up to 10
 `samples`, and `missingTargets` (the number of exact-ID targets not in the
 graph). Each sample is `{ id, before, after }` with the effective `name`,
 `amount`, `date`, `reason`, `category`, `note`, `flagged`, and
-`statementCheck`. With `preview: true` nothing is saved. A commit with `expectedRevision`
+`statementCheck`, `linkedTo` (the charge or transfer it is linked to),
+`notDuplicate`, and `reviewed`. With `preview: true` nothing is saved. A commit with `expectedRevision`
 returns 409 if transactions or rules changed since that preview; a stale
 `previous`, a repeated rule ID, or a newly selected transaction that no
 longer exists also returns 409.
@@ -347,6 +357,16 @@ the service still scans manifests before filtering.
 
 These receipts describe received files, byte digests, and promotion decisions.
 They do not retain the later rebuild outcome or establish first-ever import time.
+An undone upload has `undoneAt`.
+
+### `POST /api/import/history/:batchId/undo`
+
+Takes the statements an upload stored out of the account folders and rebuilds
+([rules](data-and-imports.md#uploading-a-folder)). Returns `removed` (paths
+below `Statements/`), `kept` (`{ path, reason }`), and the `rebuild` object
+above. When `rebuild.committed` is false, the files were put back and
+`removed` is empty. An unknown upload returns 404; one already undone, or with
+nothing left to take out, returns 409.
 
 ## Compatibility policy
 

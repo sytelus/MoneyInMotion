@@ -10,7 +10,8 @@ import { formatCurrency, formatDate } from './utils.js';
 
 /**
  * Every field a rule can set. `readOnly` fields are set elsewhere (a statement
- * check on the Review page) and only shown in the rule editor.
+ * check on the Review page, a link in the transaction details) and only shown
+ * in the rule editor.
  */
 export const ruleFields: Array<{ key: keyof EditedValues; label: string; readOnly?: true }> = [
   { key: 'categoryPath', label: 'Category' },
@@ -21,6 +22,10 @@ export const ruleFields: Array<{ key: keyof EditedValues; label: string; readOnl
   { key: 'transactionDate', label: 'Date' },
   { key: 'transactionReason', label: 'Transaction type' },
   { key: 'statementCheck', label: 'Card statement checked', readOnly: true },
+  { key: 'link', label: 'Link', readOnly: true },
+  { key: 'adjustDetails', label: 'Order details adjusted', readOnly: true },
+  { key: 'notDuplicate', label: 'Not a duplicate', readOnly: true },
+  { key: 'reviewed', label: 'Accepted as it is', readOnly: true },
 ];
 export const scopeNames: Record<ScopeType, string> = {
   [ScopeType.None]: 'No transactions',
@@ -62,6 +67,12 @@ export function ruleChangesLabel(values: EditedValues | null): string {
           const check = field.value as { difference: number; note: string };
           value = `${formatCurrency(check.difference)} difference accepted${check.note ? ` (${check.note})` : ''}`;
         }
+        if (key === 'link')
+          value = (field.value as { transactionId: string | null }).transactionId
+            ? 'to the record you chose'
+            : 'to nothing';
+        if (key === 'adjustDetails' || key === 'notDuplicate' || key === 'reviewed')
+          value = field.value ? 'Yes' : 'No';
         if (key === 'transactionReason')
           value = transactionReasonTitleLookup[String(field.value)] ?? value;
         if (value === '') return `${label}: clear value`;

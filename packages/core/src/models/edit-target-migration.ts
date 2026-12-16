@@ -12,7 +12,12 @@
  */
 
 import { TransactionEdits } from './transaction-edits.js';
-import { ScopeType, createScopeFilter, type TransactionEditData } from './transaction-edit.js';
+import {
+  ScopeType,
+  createScopeFilter,
+  editValue,
+  type TransactionEditData,
+} from './transaction-edit.js';
 import type { Transaction } from './transaction.js';
 import type { Transactions } from './transactions.js';
 import { parseDate } from '../utils/date-utils.js';
@@ -118,6 +123,20 @@ export function migrateEditTargets(
   let migratedTargetCount = 0;
   let unresolvedTargetCount = 0;
 
+  /** The ID to use for a saved reference, counting what moved and what is missing. */
+  const migrateId = (targetId: string): string => {
+    if (rebuilt.getTransaction(targetId) != null) return targetId;
+    const previousTransaction = previous.getTransaction(targetId);
+    const equivalent =
+      previousTransaction == null ? undefined : uniqueEquivalent(previousTransaction);
+    if (equivalent != null) {
+      migratedTargetCount += 1;
+      return equivalent.id;
+    }
+    unresolvedTargetCount += 1;
+    return targetId;
+  };
+
   for (const edit of edits) {
     const cloned = JSON.parse(JSON.stringify(edit)) as TransactionEditData;
     const scopeFilters = cloned.scopeFilters.map((scopeFilter) => {
@@ -125,22 +144,7 @@ export function migrateEditTargets(
         return scopeFilter;
       }
 
-      const migratedParameters = scopeFilter.parameters.map((targetId) => {
-        if (rebuilt.getTransaction(targetId) != null) {
-          return targetId;
-        }
-
-        const previousTransaction = previous.getTransaction(targetId);
-        const equivalent =
-          previousTransaction == null ? undefined : uniqueEquivalent(previousTransaction);
-        if (equivalent != null) {
-          migratedTargetCount += 1;
-          return equivalent.id;
-        }
-
-        unresolvedTargetCount += 1;
-        return targetId;
-      });
+      const migratedParameters = scopeFilter.parameters.map(migrateId);
 
       return createScopeFilter(
         ScopeType.TransactionId,
@@ -149,10 +153,12 @@ export function migrateEditTargets(
       );
     });
 
-    migratedEdits.add({
-      ...cloned,
-      scopeFilters,
-    });
+    // A manual link also names the record it points at.
+    const linkedId = cloned.values?.link?.value?.transactionId;
+    const values = linkedId
+      ? { ...cloned.values, link: editValue({ transactionId: migrateId(linkedId) }) }
+      : cloned.values;
+    migratedEdits.add({ ...cloned, scopeFilters, values });
   }
 
   return {

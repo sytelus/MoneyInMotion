@@ -1,12 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, CreditCard, History } from 'lucide-react';
-import type { Transactions } from '@moneyinmotion/core';
+import { editValue, type Transactions } from '@moneyinmotion/core';
 import { useTransactions } from '../api/hooks.js';
 import { Header } from '../components/layout/Header.js';
 import { ReportPanel } from '../components/reports/ReportPanel.js';
 import { ReviewQueue } from '../components/reports/ReviewQueue.js';
 import { StoredFilesNotImported } from '../components/importing/UnrecognizedFiles.js';
+import { CategoryReview } from '../components/review/CategoryReview.js';
+import {
+  CreditReview,
+  DetailGapReview,
+  MarkReview,
+  OrderReview,
+} from '../components/review/RecordReview.js';
+import { useReviewActions, type ReviewActions } from '../components/review/useReviewActions.js';
 import { StatementCheck } from '../components/transactions/StatementCheck.js';
 import { Button, buttonClassName } from '../components/ui/button.js';
 import { Notice } from '../components/ui/notice.js';
@@ -20,6 +28,8 @@ import {
 } from '../lib/card-statements.js';
 import { duplicateRowsOf } from '../lib/duplicates.js';
 import { buildFinancialReport, statementsToReview } from '../lib/financial-reports.js';
+import { setRecordField } from '../lib/record-rules.js';
+import { acceptAsIs } from '../lib/review-suggestions.js';
 import { diagnoseRules } from '../lib/rule-diagnostics.js';
 import { transactionsHref } from '../lib/transaction-navigation.js';
 import { countLabel, formatCurrency } from '../lib/utils.js';
@@ -65,6 +75,10 @@ function ReviewContent({ transactions }: { transactions: Transactions }) {
     [transactions],
   );
   const rules = useMemo(() => diagnoseRules(transactions), [transactions]);
+  const { actions, status } = useReviewActions();
+  const accepted = [...transactions.getClonedEdits()].filter(
+    (rule) => rule.values?.reviewed?.value,
+  );
   const ruleIssues =
     rules.counts.unmatched +
     rules.counts.overridden +
@@ -73,15 +87,21 @@ function ReviewContent({ transactions }: { transactions: Transactions }) {
     rules.counts.conflict;
   return (
     <div className="space-y-5">
-      <StoredFilesNotImported />
-      <CardStatements transactions={transactions} />
-      <DuplicateRows transactions={transactions} />
+      {status}
       <ReviewQueue
         report={report}
         hide={['statements']}
-        title="Records to check"
-        description="All dates and accounts. Each opens the matching records in Transactions."
+        title="What is left"
+        description="All dates and accounts. The sections below suggest answers; each number opens its records in Transactions."
       />
+      <StoredFilesNotImported />
+      <CreditReview transactions={transactions} actions={actions} />
+      <CardStatements transactions={transactions} />
+      <DuplicateRows transactions={transactions} actions={actions} />
+      <DetailGapReview transactions={transactions} actions={actions} />
+      <OrderReview transactions={transactions} actions={actions} />
+      <MarkReview transactions={transactions} actions={actions} />
+      <CategoryReview transactions={transactions} actions={actions} />
       <ReportPanel
         title="Rules"
         description="Saved rules that do nothing, repeat another, point at records that aren’t loaded, or disagree about a category."
@@ -102,6 +122,23 @@ function ReviewContent({ transactions }: { transactions: Transactions }) {
           <ArrowRight aria-hidden className="h-4 w-4 text-slate-500" />
         </Link>
       </ReportPanel>
+      {accepted.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Items you left as they are stay off these lists. To bring some back, open{' '}
+          {accepted.map((rule, index) => (
+            <React.Fragment key={rule.id}>
+              {index > 0 && ', '}
+              <Link
+                className="text-primary underline underline-offset-2"
+                to={`/rules?rule=${encodeURIComponent(rule.id)}`}
+              >
+                the rule for {countLabel(rule.scopeFilters[0]?.parameters.length ?? 0, 'item')}
+              </Link>
+            </React.Fragment>
+          ))}{' '}
+          in Rule Studio.
+        </p>
+      )}
     </div>
   );
 }
@@ -186,6 +223,13 @@ function CardStatements({ transactions }: { transactions: Transactions }) {
               to={transactionsHref({ category: ESTIMATED_CATEGORY, view: 'summary' })}
             >
               View estimated spending
+            </Link>{' '}
+            or{' '}
+            <Link
+              className="font-medium text-primary underline underline-offset-2"
+              to="/imports?tab=missing"
+            >
+              see which statements to download
             </Link>
           </li>
         )}
@@ -324,11 +368,17 @@ function CardStatements({ transactions }: { transactions: Transactions }) {
   );
 }
 
-function DuplicateRows({ transactions }: { transactions: Transactions }) {
+function DuplicateRows({
+  transactions,
+  actions,
+}: {
+  transactions: Transactions;
+  actions: ReviewActions;
+}) {
   const pairs = [...duplicateRowsOf(transactions).duplicateOf].flatMap(([dropId, keepId]) => {
     const drop = transactions.getTransaction(dropId);
     const keep = transactions.getTransaction(keepId);
-    return drop && keep ? [{ drop, keep }] : [];
+    return drop && keep && !drop.isReviewed ? [{ drop, keep }] : [];
   });
   if (!pairs.length) return null;
   const file = (importId: string) =>
@@ -354,6 +404,30 @@ function DuplicateRows({ transactions }: { transactions: Transactions }) {
             >
               View both
             </Link>
+            <Button
+              size="sm"
+              disabled={actions.pending}
+              aria-label={`Keep one copy of ${keep.displayEntityNameNormalized}`}
+              onClick={() =>
+                actions.apply(acceptAsIs(transactions, [drop.id]), 'One copy stays counted.')
+              }
+            >
+              Same purchase
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={actions.pending}
+              aria-label={`Count both copies of ${keep.displayEntityNameNormalized}`}
+              onClick={() =>
+                actions.apply(
+                  setRecordField(transactions, drop.id, { notDuplicate: editValue(true) }),
+                  'Both rows are counted.',
+                )
+              }
+            >
+              Two purchases: count both
+            </Button>
           </li>
         ))}
       </ul>
