@@ -6,9 +6,12 @@
  * Balances come from OFX-type downloads (`bank-balances-service`) and from
  * statements with a running balance column. Derived on load, never stored.
  *
- * Checking and savings only: a card's stated balance includes charges still
- * pending and follows one card number, so it isn't proof either way. Cards are
- * checked through their payments instead (`card-statements`).
+ * A stated balance can include transactions that post only later: charges
+ * pending on a card, or a deposit still on its way. The bank's change then
+ * differs from the history in one period and by the opposite amount in a later
+ * one. So a period that differs still matches when some longer stretch around
+ * it adds up exactly (`settles`). Only a difference that no later balance
+ * resolves is reported; one in the newest period may still be pending (`open`).
  */
 import { AccountType, type Transaction, type Transactions } from '@moneyinmotion/core';
 import type { BankBalance } from '../api/imports.js';
@@ -26,8 +29,12 @@ export interface BalanceInterval {
   /** How much the bank's balance changed, and what the history adds up to. */
   bank: number;
   history: number;
-  /** `timing`: matches once a transaction near either date counts a few days earlier or later. */
-  status: 'match' | 'timing' | 'different';
+  /**
+   * - `timing`: matches once a transaction near either date counts a few days earlier or later;
+   * - `settles`: differs, but a longer stretch around it adds up exactly;
+   * - `open`: differs, and no newer balance can tell yet whether it is pending.
+   */
+  status: 'match' | 'timing' | 'settles' | 'open' | 'different';
   /** Bank minus history when different: positive means money in is missing, or spending is extra. */
   difference: number;
   /** A single transaction, or a duplicate left out of totals, of exactly the difference. */
@@ -84,7 +91,14 @@ export function runningBalances(rows: readonly Transaction[]) {
   });
 }
 
-/** Checks for every checking or savings account with at least two balance dates. */
+/** Accounts whose stated balance the history is checked against. */
+const CHECKED = new Set([
+  AccountType.BankChecking,
+  AccountType.BankSavings,
+  AccountType.CreditCard,
+]);
+
+/** Checks for every bank or card account with at least two balance dates. */
 export function checkBalances(
   transactions: Transactions,
   balances: readonly BankBalance[],
@@ -100,7 +114,7 @@ export function checkBalances(
   const checks: AccountBalanceCheck[] = [];
   for (const [accountId, rows] of rowsByAccount) {
     const { type, title } = transactions.getAccountInfo(accountId);
-    if (type !== AccountType.BankChecking && type !== AccountType.BankSavings) continue;
+    if (!CHECKED.has(type)) continue;
     const points = pointsByDay([
       ...balances.filter((item) => item.accountId === accountId),
       ...runningBalances(rows),
@@ -149,6 +163,27 @@ export function checkBalances(
                 : null,
       };
     });
+    // Point i's offset: bank minus history from the first balance up to it.
+    // Equal offsets at two points mean the stretch between them adds up.
+    const offsets = [0];
+    for (const [index, end] of points.slice(1).entries())
+      offsets.push(
+        offsets[index]! +
+          end.cents -
+          points[index]!.cents -
+          sum(dayNumber(points[index]!.date), dayNumber(end.date)),
+      );
+    for (const [index, interval] of intervals.entries()) {
+      if (interval.status !== 'different') continue;
+      const settled = offsets.some(
+        (offset, end) => end > index && offsets.slice(0, index + 1).includes(offset),
+      );
+      if (settled) {
+        interval.status = 'settles';
+        interval.difference = 0;
+        interval.suspect = null;
+      } else if (index === intervals.length - 1) interval.status = 'open';
+    }
     checks.push({
       accountId,
       title: title || accountId,

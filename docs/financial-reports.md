@@ -286,8 +286,8 @@ review marks.
 
 ### Your bank's balance
 
-`lib/balance-check.ts` compares the history of each checking and savings
-account with balances the bank itself stated. Between two balance dates, the
+`lib/balance-check.ts` compares the history of each checking, savings, and
+card account with balances the bank itself stated. Between two balance dates, the
 transactions must add up to the change in the balance. When they do, nothing in
 between is missing or counted twice; this is the only check here that doesn't
 depend on the imported rows themselves.
@@ -298,14 +298,20 @@ depend on the imported rows themselves.
 - **Matches:** to the cent, leaving out duplicate rows as the totals do. A
   transaction that the bank dates up to 5 days apart from the statement still
   matches, and "All periods checked" says so.
+- **Settles:** a stated balance often includes charges still pending (on a
+  card) or money on its way. One period then differs and a later one differs
+  by the opposite amount. A period matches when a longer stretch around it
+  adds up exactly. A difference in the newest period may still be pending and
+  is shown as such until the next download.
 - **Differs:** shows the amount, and the one transaction or left-out duplicate
   of exactly that amount, if there is one.
 - **Doesn't show:** anything before the first balance or after the last one, or
   two errors in one period that cancel.
 
-Cards are left out. The balance a card download states includes pending charges
-and follows one card number, so it proves nothing either way; cards are checked
-through their [payments](#card-statements).
+For a card this complements the check through its [payments](#card-statements):
+it needs no payment, and it also covers the newest charges. A balance that is
+zero on a day with a real one is ignored: some cards export each cardholder
+separately.
 
 ### Suggested answers
 

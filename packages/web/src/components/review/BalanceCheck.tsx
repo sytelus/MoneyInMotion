@@ -54,12 +54,13 @@ export function BalanceCheck({ transactions }: { transactions: Transactions }) {
   return (
     <ReportPanel
       title="Your bank’s balance"
-      description="Between two balances the bank stated, your transactions must add up to the change. When they do, nothing in between is missing or counted twice. Balances come from OFX, QFX, and QBO files next to your statements, and from statements with a running balance."
+      description="Between two balances the bank stated, your transactions must add up to the change. When they do, nothing in between is missing or counted twice. Balances come from OFX, QFX, and QBO files next to your statements, and from statements with a running balance. A balance can include charges or deposits that post later; they count once they post."
     >
       <ul className="space-y-3" aria-label="Balance checks">
         {checks.map(({ accountId, title, intervals }) => {
           const different = intervals.filter((item) => item.status === 'different');
-          const ok = intervals.length - different.length;
+          const open = intervals.at(-1)!.status === 'open';
+          const ok = intervals.length - different.length - Number(open);
           const Icon = different.length ? AlertTriangle : CheckCircle2;
           return (
             <li key={accountId} className="rounded-lg border border-border p-3 text-sm">
@@ -71,8 +72,10 @@ export function BalanceCheck({ transactions }: { transactions: Transactions }) {
                 <span>
                   {title}:{' '}
                   {different.length === 0
-                    ? `matches from ${formatDate(intervals[0]!.from)} to ${formatDate(intervals.at(-1)!.to)}`
+                    ? `matches from ${formatDate(intervals[0]!.from)} to ${formatDate(open ? intervals.at(-1)!.from : intervals.at(-1)!.to)}`
                     : `${ok} of ${countLabel(intervals.length, 'period')} ${ok === 1 ? 'matches' : 'match'}`}
+                  {open &&
+                    `. Since then it differs by ${formatCurrency(Math.abs(intervals.at(-1)!.difference))}, which may still be pending; the next download will tell.`}
                 </span>
               </p>
               {different.length > 0 && (
@@ -106,7 +109,11 @@ export function BalanceCheck({ transactions }: { transactions: Transactions }) {
                         ? `matches (${formatCurrency(interval.bank)})`
                         : interval.status === 'timing'
                           ? `matches (${formatCurrency(interval.bank)}), counting a few days’ delay around a balance date`
-                          : `differs by ${formatCurrency(Math.abs(interval.difference))}`}
+                          : interval.status === 'settles'
+                            ? 'matches together with the periods around it: a balance included transactions that posted later'
+                            : interval.status === 'open'
+                              ? `differs by ${formatCurrency(Math.abs(interval.difference))}, perhaps still pending`
+                              : `differs by ${formatCurrency(Math.abs(interval.difference))}`}
                     </li>
                   ))}
                 </ul>

@@ -527,6 +527,8 @@ describe('bank balance check', () => {
       balance('2024-02-28', 428),
       balance('2024-03-31', 428),
       balance('2024-04-30', 428),
+      // A later balance confirms the difference: it isn't pending.
+      balance('2024-05-31', 428),
     ]);
     expect(
       check!.intervals.map(({ status, difference, suspect }) => [
@@ -539,6 +541,7 @@ describe('bank balance check', () => {
       ['timing', 0, undefined],
       ['timing', 0, undefined],
       ['different', 60, 'extra'],
+      ['match', 0, undefined],
     ]);
   });
 
@@ -548,6 +551,36 @@ describe('bank balance check', () => {
       balance('2024-02-20', 410),
     ]);
     expect(check!.intervals[0]).toMatchObject({ difference: -25, suspect: { kind: 'left-out' } });
+  });
+
+  it('lets a card balance include charges that post later, and leaves the newest period open', () => {
+    const card = (date: string, amount: number) => ({
+      account: 'card' as const,
+      date,
+      amount,
+      name: 'Shop',
+    });
+    const balance = (date: string, amount: number) => ({
+      accountId: 'card',
+      date,
+      balance: amount,
+      file: 'a.qfx',
+    });
+    const [check] = checkBalances(
+      snapshot([card('2024-01-10', -100), card('2024-02-10', -30), card('2024-03-10', -5)]),
+      // On Jan 31 the bank already counted the $30 that posts on Feb 10.
+      [
+        balance('2024-01-01', 0.01),
+        balance('2024-01-31', -129.99),
+        balance('2024-02-29', -129.99),
+        balance('2024-03-31', -140.99),
+      ],
+    );
+    expect(check!.intervals.map(({ status, difference }) => [status, difference])).toEqual([
+      ['settles', 0],
+      ['settles', 0],
+      ['open', -6],
+    ]);
   });
 
   it('takes a day’s closing balance from a running balance in either order', () => {
